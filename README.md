@@ -1,8 +1,8 @@
 # mbddbook.com
 
-Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Static HTML/CSS/JS, ready for GitHub Pages.
+Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Subtitle: *A Practical Framework for Sustainable Digital Change*. Static HTML/CSS/JS, ready for GitHub Pages.
 
-Status shown on the site: **Coming 2026, currently in production**.
+Status shown on the site: **Coming 2026, currently in production**. Companion field guides: Coming 2027.
 
 ## Preview locally
 
@@ -31,7 +31,7 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 
    `https://ofotun.github.io/mbddbook.com/`
 
-5. For the custom domain (`mbddbook.com`), add a `CNAME` file later, set the custom domain in Pages settings, and point DNS at GitHub Pages. Enable **Enforce HTTPS** once the certificate provisions.
+5. A `CNAME` for `mbddbook.com` is already in the repo. Set the custom domain in Pages settings if needed, point DNS at GitHub Pages, and enable **Enforce HTTPS** once the certificate provisions.
 
 `.nojekyll` is present so GitHub Pages serves files as-is (no Jekyll processing). Internal links use relative paths so the site works under `/mbddbook.com/` and later at the domain root. Canonical URLs and the sitemap use `https://mbddbook.com/`.
 
@@ -49,7 +49,8 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | `js/main.js` | Nav + reveal motion |
 | `fonts/` | Self-hosted Instrument Serif + Outfit |
 | `favicon.*` / `apple-touch-icon.png` | Brand mark favicons |
-| `assets/og-cover.png` | Open Graph image |
+| `assets/covers/` | Book and companion cover WebP (480 / 800) |
+| `assets/og-cover.png` | Legacy Open Graph image |
 | `assets/mbdd-mark.png` | Brand mark |
 
 No build step required. No analytics or trackers.
