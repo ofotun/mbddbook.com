@@ -495,24 +495,28 @@ h3 {
   max-width: 38rem;
 }
 
-.audience-list {
+.audience-list,
+.format-list {
   list-style: none;
   margin: 0;
   padding: 0;
   max-width: 40rem;
 }
 
-.audience-list li {
+.audience-list li,
+.format-list li {
   padding: 1.1rem 0;
   border-top: 1px solid var(--line);
   color: var(--ink-soft);
 }
 
-.audience-list li:last-child {
+.audience-list li:last-child,
+.format-list li:last-child {
   border-bottom: 1px solid var(--line);
 }
 
-.audience-list strong {
+.audience-list strong,
+.format-list strong {
   display: block;
   font-family: var(--font-display);
   font-size: 1.2rem;
