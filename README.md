@@ -1,8 +1,8 @@
 # mbddbook.com
 
-Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Subtitle: *A Practical Framework for Sustainable Digital Change*. Static HTML/CSS/JS, ready for GitHub Pages.
+Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Subtitle: *A Leadership Decision Framework for Continuous Technology Modernisation*. Static HTML/CSS/JS, ready for GitHub Pages.
 
-Status shown on the site: **Coming 2026, currently in production**. Companion field guides: Coming 2027.
+Status shown on the site: **First edition, in final proof review, launching soon**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and launch pricing on the home page.
 
 ## Preview locally
 
