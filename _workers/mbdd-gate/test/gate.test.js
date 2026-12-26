@@ -937,6 +937,8 @@ test("site header groups tool and templates under Resources", function () {
   assert.match(mainJs, /aria-expanded/);
   assert.match(mainJs, /mouseenter/);
   assert.match(mainJs, /mouseleave/);
+  assert.match(mainJs, /focusout/);
+  assert.match(mainJs, /event\.detail\s*>\s*0/);
 
   const styles = readFileSync(
     fileURLToPath(new URL("../../../css/styles.css", import.meta.url)),

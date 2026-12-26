@@ -65,6 +65,11 @@
 
     btn.addEventListener("click", function (event) {
       event.preventDefault();
+      /* Desktop mouse click while hover already opened the menu: keep it open.
+         Keyboard activation uses detail === 0 and can still toggle closed. */
+      if (desktopHoverMenus() && isSubmenuOpen(item) && event.detail > 0) {
+        return;
+      }
       var willOpen = !isSubmenuOpen(item);
       document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
         if (other !== item) setSubmenuOpen(other, false);
@@ -83,6 +88,14 @@
     item.addEventListener("mouseleave", function () {
       if (!desktopHoverMenus()) return;
       setSubmenuOpen(item, false);
+    });
+
+    item.addEventListener("focusout", function () {
+      requestAnimationFrame(function () {
+        if (!item.contains(document.activeElement)) {
+          setSubmenuOpen(item, false);
+        }
+      });
     });
 
     btn.addEventListener("keydown", function (event) {
