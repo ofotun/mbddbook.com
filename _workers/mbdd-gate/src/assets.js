@@ -3,6 +3,11 @@ import { hashEmail, nowSeconds } from "./crypto.js";
 /**
  * Fixed private asset keys (content lives in D1 chunks, never in git).
  * Tool panel + app are private D1 text assets (keys keep wizard-* for compatibility).
+ *
+ * Replacement model:
+ * - Bytes live under a unique content_id in asset_contents / asset_content_chunks.
+ * - asset_live.logical_key -> content_id is the only promote step.
+ * - Staging never deletes or rewrites the currently live content_id.
  */
 export const ASSET_KEYS = {
   BOOK_PREVIEW: "book-preview",
@@ -72,76 +77,185 @@ export function resolveDownloadAssetKey(env, name) {
   return null;
 }
 
+export function makeContentId(logicalKey, version) {
+  const ver = String(version || "na").replace(/[^A-Za-z0-9._-]+/g, "_");
+  const rand = Math.random().toString(16).slice(2, 10);
+  return (
+    String(logicalKey) +
+    "#" +
+    ver +
+    "#" +
+    String(nowSeconds()) +
+    "#" +
+    rand
+  );
+}
+
 export function normaliseAssetMeta(row) {
   if (!row) return null;
-  const assetKey = row.asset_key;
+  const logicalKey = row.logical_key || row.asset_key;
   let version = row.version ? String(row.version) : "";
   let displayLabel = row.display_label ? String(row.display_label) : "";
   let filename = row.filename ? String(row.filename) : "";
 
-  if (assetKey === ASSET_KEYS.BOOK_PREVIEW) {
+  if (logicalKey === ASSET_KEYS.BOOK_PREVIEW) {
     if (!version) version = DEFAULT_BOOK_PREVIEW_VERSION;
     if (!displayLabel) displayLabel = bookPreviewLabel(version);
     if (!filename || /Early Access/i.test(filename)) {
       filename = bookPreviewFilename(version);
     }
   } else if (!displayLabel) {
-    displayLabel = DEFAULT_DISPLAY_LABELS[assetKey] || filename || assetKey;
+    displayLabel = DEFAULT_DISPLAY_LABELS[logicalKey] || filename || logicalKey;
   }
 
   return {
-    asset_key: assetKey,
+    asset_key: logicalKey,
+    content_id: row.content_id || null,
     object_key: row.object_key,
     filename: filename,
     content_type: row.content_type,
-    size_bytes: row.size_bytes,
-    chunk_count: row.chunk_count,
+    size_bytes: Number(row.size_bytes),
+    chunk_count: Number(row.chunk_count),
     version: version || null,
-    display_label: displayLabel
+    display_label: displayLabel,
+    ready: row.ready == null ? 1 : Number(row.ready)
   };
 }
 
-export async function getAssetMeta(db, assetKey) {
+export async function getLiveContentId(db, logicalKey) {
+  const live = await db
+    .prepare("SELECT content_id FROM asset_live WHERE logical_key = ?")
+    .bind(logicalKey)
+    .first();
+  if (live && live.content_id) return String(live.content_id);
+  // Legacy fallback before migration 002: content_id == asset_key.
+  const legacy = await db
+    .prepare("SELECT asset_key FROM assets WHERE asset_key = ?")
+    .bind(logicalKey)
+    .first();
+  return legacy ? String(logicalKey) : null;
+}
+
+export async function getContentMeta(db, contentId) {
+  if (!contentId) return null;
   const row = await db
     .prepare(
-      "SELECT asset_key, object_key, filename, content_type, size_bytes, chunk_count, version, display_label FROM assets WHERE asset_key = ?"
+      "SELECT content_id, logical_key, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, ready FROM asset_contents WHERE content_id = ?"
     )
-    .bind(assetKey)
+    .bind(contentId)
+    .first();
+  const meta = normaliseAssetMeta(row);
+  if (!meta || Number(meta.ready) !== 1) return null;
+  return meta;
+}
+
+export async function getAssetMeta(db, logicalKey) {
+  const contentId = await getLiveContentId(db, logicalKey);
+  if (!contentId) return null;
+
+  const contentMeta = await getContentMeta(db, contentId);
+  if (contentMeta) return contentMeta;
+
+  // Legacy assets table fallback (pre-migration 002 only).
+  const row = await db
+    .prepare(
+      "SELECT asset_key AS logical_key, asset_key AS content_id, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, 1 AS ready FROM assets WHERE asset_key = ?"
+    )
+    .bind(logicalKey)
     .first();
   return normaliseAssetMeta(row);
 }
 
-export async function readAssetBytes(db, assetKey) {
-  const meta = await getAssetMeta(db, assetKey);
-  if (!meta) return null;
-  const rows = await db
-    .prepare(
-      "SELECT chunk_index, bytes FROM asset_chunks WHERE asset_key = ? ORDER BY chunk_index ASC"
-    )
-    .bind(assetKey)
-    .all();
-  const chunks = (rows && rows.results) || rows || [];
-  if (!chunks.length) return null;
+function assembleChunks(meta, chunks) {
+  if (!meta) {
+    const err = new Error("asset_missing");
+    err.code = "asset_missing";
+    throw err;
+  }
+  if (!chunks || !chunks.length) {
+    const err = new Error("asset_incomplete");
+    err.code = "asset_incomplete";
+    throw err;
+  }
+  if (chunks.length !== Number(meta.chunk_count)) {
+    const err = new Error("asset_incomplete");
+    err.code = "asset_incomplete";
+    throw err;
+  }
+  for (let i = 0; i < chunks.length; i++) {
+    if (Number(chunks[i].chunk_index) !== i) {
+      const err = new Error("asset_incomplete");
+      err.code = "asset_incomplete";
+      throw err;
+    }
+  }
 
   const parts = chunks.map(function (c) {
-    return c.bytes;
+    return c.bytes instanceof Uint8Array ? c.bytes : new Uint8Array(c.bytes);
   });
   const total = parts.reduce(function (sum, part) {
-    return sum + (part.byteLength || part.length || 0);
+    return sum + part.byteLength;
   }, 0);
+  if (total !== Number(meta.size_bytes)) {
+    const err = new Error("asset_incomplete");
+    err.code = "asset_incomplete";
+    throw err;
+  }
+
   const out = new Uint8Array(total);
   let offset = 0;
   for (let i = 0; i < parts.length; i++) {
-    const part =
-      parts[i] instanceof Uint8Array ? parts[i] : new Uint8Array(parts[i]);
-    out.set(part, offset);
-    offset += part.byteLength;
+    out.set(parts[i], offset);
+    offset += parts[i].byteLength;
   }
   return { meta: meta, bytes: out };
 }
 
-export async function readAssetText(db, assetKey) {
-  const asset = await readAssetBytes(db, assetKey);
+/**
+ * Read the currently live complete asset for a logical key.
+ * Pins to one content_id for the whole read so a concurrent promote cannot
+ * mix old metadata with new bytes (or vice versa).
+ * Throws err.code = asset_incomplete when chunk count / size do not match.
+ */
+export async function readAssetBytes(db, logicalKey) {
+  const contentId = await getLiveContentId(db, logicalKey);
+  if (!contentId) return null;
+
+  let meta = await getContentMeta(db, contentId);
+  let chunks = [];
+
+  if (meta) {
+    const rows = await db
+      .prepare(
+        "SELECT chunk_index, bytes FROM asset_content_chunks WHERE content_id = ? ORDER BY chunk_index ASC"
+      )
+      .bind(contentId)
+      .all();
+    chunks = (rows && rows.results) || rows || [];
+  } else {
+    // Legacy fallback: content_id equals the logical asset_key.
+    const row = await db
+      .prepare(
+        "SELECT asset_key AS logical_key, asset_key AS content_id, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, 1 AS ready FROM assets WHERE asset_key = ?"
+      )
+      .bind(logicalKey)
+      .first();
+    meta = normaliseAssetMeta(row);
+    if (!meta) return null;
+    const rows = await db
+      .prepare(
+        "SELECT chunk_index, bytes FROM asset_chunks WHERE asset_key = ? ORDER BY chunk_index ASC"
+      )
+      .bind(logicalKey)
+      .all();
+    chunks = (rows && rows.results) || rows || [];
+  }
+
+  return assembleChunks(meta, chunks);
+}
+
+export async function readAssetText(db, logicalKey) {
+  const asset = await readAssetBytes(db, logicalKey);
   if (!asset) return null;
   return {
     meta: asset.meta,
@@ -150,44 +264,45 @@ export async function readAssetText(db, assetKey) {
 }
 
 /**
- * Upsert a private asset as D1 chunks.
- * Book Preview: pass meta.version so label, filename and download records stay aligned.
+ * Stage a new complete content set, then atomically promote it to live.
+ * Never deletes or rewrites the previous live content_id.
  */
 export async function putAssetChunks(db, meta, bytes, chunkSize) {
   const size = chunkSize || D1_SQL_CHUNK_BYTES;
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const chunkCount = Math.max(1, Math.ceil(data.byteLength / size) || 1);
   const now = nowSeconds();
+  const logicalKey = meta.asset_key;
   const version = meta.version != null ? String(meta.version) : null;
   let filename = meta.filename;
   let displayLabel = meta.display_label;
   let objectKey = meta.object_key;
 
-  if (meta.asset_key === ASSET_KEYS.BOOK_PREVIEW) {
+  if (logicalKey === ASSET_KEYS.BOOK_PREVIEW) {
     const ver = version || DEFAULT_BOOK_PREVIEW_VERSION;
     displayLabel = displayLabel || bookPreviewLabel(ver);
     filename = filename || bookPreviewFilename(ver);
     objectKey = objectKey || bookPreviewObjectKey(ver);
   }
 
-  await db
-    .prepare("DELETE FROM asset_chunks WHERE asset_key = ?")
-    .bind(meta.asset_key)
-    .run();
+  const contentId =
+    meta.content_id || makeContentId(logicalKey, version || "na");
+
   await db
     .prepare(
-      "INSERT INTO assets (asset_key, object_key, filename, content_type, size_bytes, chunk_count, updated_at, version, display_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(asset_key) DO UPDATE SET object_key = excluded.object_key, filename = excluded.filename, content_type = excluded.content_type, size_bytes = excluded.size_bytes, chunk_count = excluded.chunk_count, updated_at = excluded.updated_at, version = excluded.version, display_label = excluded.display_label"
+      "INSERT INTO asset_contents (content_id, logical_key, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, created_at, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)"
     )
     .bind(
-      meta.asset_key,
+      contentId,
+      logicalKey,
       objectKey,
       filename,
       meta.content_type,
       data.byteLength,
       chunkCount,
-      now,
       version,
-      displayLabel || null
+      displayLabel || null,
+      now
     )
     .run();
 
@@ -198,12 +313,29 @@ export async function putAssetChunks(db, meta, bytes, chunkSize) {
     );
     await db
       .prepare(
-        "INSERT INTO asset_chunks (asset_key, chunk_index, bytes) VALUES (?, ?, ?)"
+        "INSERT INTO asset_content_chunks (content_id, chunk_index, bytes) VALUES (?, ?, ?)"
       )
-      .bind(meta.asset_key, i, slice)
+      .bind(contentId, i, slice)
       .run();
   }
+
+  // Mark ready only after every chunk row exists, then promote in one pointer write.
+  await db
+    .prepare("UPDATE asset_contents SET ready = 1 WHERE content_id = ?")
+    .bind(contentId)
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO asset_live (logical_key, content_id) VALUES (?, ?) ON CONFLICT(logical_key) DO UPDATE SET content_id = excluded.content_id"
+    )
+    .bind(logicalKey, contentId)
+    .run();
+
+  // Do not rewrite legacy assets / asset_chunks here. Those tables stay as
+  // the pre-migration snapshot; live traffic uses asset_live + content_id.
+
   return {
+    contentId: contentId,
     chunkCount: chunkCount,
     sizeBytes: data.byteLength,
     version: version,

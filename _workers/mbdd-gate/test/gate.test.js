@@ -14,6 +14,8 @@ import {
   DEFAULT_OBJECT_KEYS,
   bookPreviewFilename,
   bookPreviewLabel,
+  getContentMeta,
+  getLiveContentId,
   putAssetChunks,
   readAssetBytes,
   recordDownloadEvent,
@@ -35,6 +37,7 @@ import {
   verifyConfirmedFormMember
 } from "../src/kit.js";
 import { clearZohoTokenCache, sendSignInEmail } from "../src/zoho.js";
+import { __test } from "../src/index.js";
 import { createMemoryDb } from "./memory-db.js";
 
 const PEPPER = "test-pepper-mbdd";
@@ -393,7 +396,7 @@ test("download recording fails closed when fields are incomplete", async functio
   assert.equal(db._tables.download_events.length, 0);
 });
 
-test("upload-asset.mjs keeps each SQL statement under 100KB and writes outside repo", function () {
+test("upload-asset.mjs stages then promotes without deleting live content", function () {
   const dir = mkdtempSync(join(tmpdir(), "mbdd-upload-"));
   const binPath = join(dir, "preview.bin");
   // Simulate a multi-chunk preview (~120KB => 3 chunks at 40KB).
@@ -403,7 +406,15 @@ test("upload-asset.mjs keeps each SQL statement under 100KB and writes outside r
   );
   const result = spawnSync(
     process.execPath,
-    [script, "--key", "book-preview", "--file", binPath],
+    [
+      script,
+      "--key",
+      "book-preview",
+      "--file",
+      binPath,
+      "--version",
+      "1.2"
+    ],
     { encoding: "utf8" }
   );
   assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -412,7 +423,21 @@ test("upload-asset.mjs keeps each SQL statement under 100KB and writes outside r
   const sqlPath = match[1];
   assert.equal(sqlPath.startsWith(tmpdir()), true);
   const sql = readFileSync(sqlPath, "utf8");
-  const statements = sql.split(";\n").filter(Boolean);
+  assert.match(sql, /INSERT INTO asset_contents/);
+  assert.match(sql, /INSERT INTO asset_content_chunks/);
+  assert.match(sql, /UPDATE asset_contents SET ready = 1/);
+  assert.match(sql, /INSERT INTO asset_live/);
+  assert.equal(/DELETE FROM asset_chunks/i.test(sql), false);
+  assert.equal(/DELETE FROM assets/i.test(sql), false);
+  assert.equal(/DELETE FROM asset_contents/i.test(sql), false);
+  const statements = sql
+    .split("\n")
+    .filter(function (line) {
+      return line && !line.startsWith("--");
+    })
+    .join("\n")
+    .split(";\n")
+    .filter(Boolean);
   for (const statement of statements) {
     assert.ok(
       Buffer.byteLength(statement + ";", "utf8") < 100000,
@@ -420,9 +445,288 @@ test("upload-asset.mjs keeps each SQL statement under 100KB and writes outside r
     );
   }
   assert.match(result.stdout, /--remote/);
+  assert.match(result.stdout, /content_id=/);
 });
 
-test("CORS allows only exact mbddbook.com HTTPS origins", function () {
+test("replacement keeps previous complete file available until promote", async function () {
+  const db = createMemoryDb();
+  const v1 = new TextEncoder().encode("preview-bytes-v1.1");
+  const v2 = new TextEncoder().encode("preview-bytes-v1.2-longer");
+  await putAssetChunks(
+    db,
+    {
+      asset_key: "book-preview",
+      version: "1.1",
+      content_type: "application/pdf"
+    },
+    v1,
+    8
+  );
+  const liveBefore = await getLiveContentId(db, "book-preview");
+  assert.ok(liveBefore);
+
+  // Stage incomplete replacement: content row + partial chunks, not ready, not live.
+  const stagingId = "book-preview#1.2#staging";
+  await db
+    .prepare(
+      "INSERT INTO asset_contents (content_id, logical_key, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, created_at, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)"
+    )
+    .bind(
+      stagingId,
+      "book-preview",
+      "early-access/MbDD Book Preview v1.2.pdf",
+      "MbDD Book Preview v1.2.pdf",
+      "application/pdf",
+      v2.byteLength,
+      2,
+      "1.2",
+      "MbDD Book Preview v1.2",
+      Math.floor(Date.now() / 1000)
+    )
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO asset_content_chunks (content_id, chunk_index, bytes) VALUES (?, ?, ?)"
+    )
+    .bind(stagingId, 0, v2.subarray(0, 8))
+    .run();
+
+  const during = await readAssetBytes(db, "book-preview");
+  assert.ok(during);
+  assert.equal(during.meta.version, "1.1");
+  assert.equal(new TextDecoder().decode(during.bytes), "preview-bytes-v1.1");
+  assert.equal(await getLiveContentId(db, "book-preview"), liveBefore);
+
+  await putAssetChunks(
+    db,
+    {
+      asset_key: "book-preview",
+      version: "1.2",
+      content_type: "application/pdf"
+    },
+    v2,
+    8
+  );
+  const after = await readAssetBytes(db, "book-preview");
+  assert.equal(after.meta.version, "1.2");
+  assert.equal(
+    new TextDecoder().decode(after.bytes),
+    "preview-bytes-v1.2-longer"
+  );
+  assert.notEqual(await getLiveContentId(db, "book-preview"), liveBefore);
+  // Previous content remains intact for any reader that pinned it.
+  const pinned = await getContentMeta(db, liveBefore);
+  assert.ok(pinned);
+  assert.equal(pinned.version, "1.1");
+});
+
+test("download pins content_id so a mid-read promote cannot mix versions", async function () {
+  const db = createMemoryDb();
+  const v1 = new TextEncoder().encode("AAAAAAAA");
+  const v2 = new TextEncoder().encode("BBBBBBBBBBBB");
+  await putAssetChunks(
+    db,
+    {
+      asset_key: "book-preview",
+      version: "1.1",
+      content_type: "application/pdf"
+    },
+    v1,
+    4
+  );
+
+  const pinnedId = await getLiveContentId(db, "book-preview");
+  const pinnedMeta = await getContentMeta(db, pinnedId);
+  const firstHalf = await db
+    .prepare(
+      "SELECT chunk_index, bytes FROM asset_content_chunks WHERE content_id = ? ORDER BY chunk_index ASC"
+    )
+    .bind(pinnedId)
+    .all();
+  assert.equal(firstHalf.results.length, 2);
+
+  // Promote a replacement while the download still holds the old content_id.
+  await putAssetChunks(
+    db,
+    {
+      asset_key: "book-preview",
+      version: "1.2",
+      content_type: "application/pdf"
+    },
+    v2,
+    4
+  );
+
+  const rest = await db
+    .prepare(
+      "SELECT chunk_index, bytes FROM asset_content_chunks WHERE content_id = ? ORDER BY chunk_index ASC"
+    )
+    .bind(pinnedId)
+    .all();
+  assert.equal(rest.results.length, pinnedMeta.chunk_count);
+  const parts = rest.results.map(function (c) {
+    return c.bytes;
+  });
+  const total = parts.reduce(function (sum, part) {
+    return sum + part.byteLength;
+  }, 0);
+  assert.equal(total, pinnedMeta.size_bytes);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (let i = 0; i < parts.length; i++) {
+    out.set(parts[i], offset);
+    offset += parts[i].byteLength;
+  }
+  assert.equal(new TextDecoder().decode(out), "AAAAAAAA");
+  assert.equal(pinnedMeta.version, "1.1");
+  assert.equal(pinnedMeta.filename, bookPreviewFilename("1.1"));
+
+  const live = await readAssetBytes(db, "book-preview");
+  assert.equal(live.meta.version, "1.2");
+  assert.equal(new TextDecoder().decode(live.bytes), "BBBBBBBBBBBB");
+});
+
+test("incomplete chunk sets fail closed", async function () {
+  const db = createMemoryDb();
+  const contentId = "book-preview#broken";
+  await db
+    .prepare(
+      "INSERT INTO asset_contents (content_id, logical_key, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, created_at, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)"
+    )
+    .bind(
+      contentId,
+      "book-preview",
+      "early-access/broken.pdf",
+      "broken.pdf",
+      "application/pdf",
+      10,
+      2,
+      "9.9",
+      "broken",
+      Math.floor(Date.now() / 1000)
+    )
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO asset_content_chunks (content_id, chunk_index, bytes) VALUES (?, ?, ?)"
+    )
+    .bind(contentId, 0, new Uint8Array([1, 2, 3, 4, 5]))
+    .run();
+  await db
+    .prepare("UPDATE asset_contents SET ready = 1 WHERE content_id = ?")
+    .bind(contentId)
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO asset_live (logical_key, content_id) VALUES (?, ?) ON CONFLICT(logical_key) DO UPDATE SET content_id = excluded.content_id"
+    )
+    .bind("book-preview", contentId)
+    .run();
+
+  await assert.rejects(async function () {
+    await readAssetBytes(db, "book-preview");
+  }, /asset_incomplete/);
+});
+
+test("e2e download records and names the exact version served during replacement", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  const email = "reader@example.com";
+  const session = await createSession(db, env, email);
+
+  await putAssetChunks(
+    db,
+    {
+      asset_key: "book-preview",
+      version: "1.1",
+      content_type: "application/pdf"
+    },
+    new TextEncoder().encode("%PDF-1.1-old"),
+    D1_SQL_CHUNK_BYTES
+  );
+
+  globalThis.fetch = mockKit({
+    "GET /subscribers?email_address=reader%40example.com&status=all&per_page=1&slim=true":
+      function () {
+        return jsonResponse(
+          {
+            subscribers: [{ id: 1, email_address: email, state: "active" }]
+          },
+          200
+        );
+      },
+    "GET /forms/12345/subscribers": function () {
+      return jsonResponse(
+        {
+          subscribers: [{ email_address: email }],
+          pagination: { has_next_page: false }
+        },
+        200
+      );
+    }
+  });
+
+  const requestV1 = {
+    headers: {
+      get: function (name) {
+        if (name === "Authorization") return "Bearer " + session.sessionToken;
+        return null;
+      }
+    }
+  };
+  const resV1 = await __test.handleDownload(
+    requestV1,
+    env,
+    "/api/download/book-preview"
+  );
+  assert.equal(resV1.status, 200);
+  assert.equal(resV1.headers.get("X-MbDD-Asset-Version"), "1.1");
+  assert.equal(
+    resV1.headers.get("Content-Disposition"),
+    'attachment; filename="MbDD Book Preview v1.1.pdf"'
+  );
+  assert.equal(await resV1.text(), "%PDF-1.1-old");
+  assert.equal(db._tables.download_events[0].version, "1.1");
+
+  // Replace while another client could still be finishing a pinned v1 read.
+  const pinnedId = db._tables.download_events.length;
+  await putAssetChunks(
+    db,
+    {
+      asset_key: "book-preview",
+      version: "1.2",
+      content_type: "application/pdf"
+    },
+    new TextEncoder().encode("%PDF-1.2-new"),
+    D1_SQL_CHUNK_BYTES
+  );
+  assert.ok(pinnedId >= 1);
+
+  const resV2 = await __test.handleDownload(
+    requestV1,
+    env,
+    "/api/download/book-preview"
+  );
+  assert.equal(resV2.status, 200);
+  assert.equal(resV2.headers.get("X-MbDD-Asset-Version"), "1.2");
+  assert.equal(
+    resV2.headers.get("X-MbDD-Asset-Label"),
+    "MbDD Book Preview v1.2"
+  );
+  assert.equal(
+    resV2.headers.get("Content-Disposition"),
+    'attachment; filename="MbDD Book Preview v1.2.pdf"'
+  );
+  assert.equal(await resV2.text(), "%PDF-1.2-new");
+  assert.equal(db._tables.download_events.length, 2);
+  assert.equal(db._tables.download_events[1].version, "1.2");
+  assert.equal(
+    db._tables.download_events[1].filename,
+    "MbDD Book Preview v1.2.pdf"
+  );
+});
+
+test("CORS allows only exact mbddbook.com HTTPS origins and exposes asset version headers", function () {
   const env = envBase();
   assert.deepEqual(allowedOrigins(env), [
     "https://mbddbook.com",
@@ -430,6 +734,12 @@ test("CORS allows only exact mbddbook.com HTTPS origins", function () {
   ]);
   const ok = corsHeaders(env, "https://mbddbook.com");
   assert.equal(ok["Access-Control-Allow-Origin"], "https://mbddbook.com");
+  assert.match(
+    ok["Access-Control-Expose-Headers"],
+    /X-MbDD-Asset-Version/
+  );
+  assert.match(ok["Access-Control-Expose-Headers"], /X-MbDD-Asset-Label/);
+  assert.match(ok["Access-Control-Expose-Headers"], /Content-Disposition/);
   const www = corsHeaders(env, "https://www.mbddbook.com");
   assert.equal(www["Access-Control-Allow-Origin"], "https://www.mbddbook.com");
   const evil = corsHeaders(env, "https://evil.mbddbook.com");

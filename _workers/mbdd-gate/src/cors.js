@@ -29,7 +29,8 @@ export function corsHeaders(env, origin) {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
     "Access-Control-Max-Age": "86400",
-    "Access-Control-Expose-Headers": "Content-Disposition",
+    "Access-Control-Expose-Headers":
+      "Content-Disposition, X-MbDD-Asset-Version, X-MbDD-Asset-Label",
     Vary: "Origin"
   };
 }

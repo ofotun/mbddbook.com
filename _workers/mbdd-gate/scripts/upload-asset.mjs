@@ -1,6 +1,15 @@
 #!/usr/bin/env node
 /**
- * Upload a private gated file into D1 as chunked BLOBs.
+ * Stage a private gated file into D1, then promote it atomically.
+ *
+ * Replacement is safe for concurrent downloads:
+ * 1. INSERT asset_contents with ready=0 under a new content_id
+ * 2. INSERT all asset_content_chunks for that content_id
+ * 3. UPDATE ready=1 once every chunk exists
+ * 4. UPSERT asset_live.logical_key -> content_id (the only promote step)
+ *
+ * The previously live content_id is never deleted or rewritten, so readers
+ * mid-download keep a complete file under the version they pinned.
  *
  * D1 execute SQL statements are limited to 100,000 bytes. This script uses
  * 40,000-byte raw chunks (80,000 hex characters) so each INSERT stays safely
@@ -12,15 +21,13 @@
  *     --file "/secure/path/MbDD Book Preview v1.2.pdf" \
  *     --version 1.2
  *
- * That sets version, display_label ("MbDD Book Preview v1.2"), download
- * filename, and object_key together. Update wrangler.toml BOOK_PREVIEW_VERSION
- * to match when you redeploy vars (optional; D1 meta is authoritative).
- *
  * Generated SQL defaults outside the repository:
  *   /tmp/mbdd-d1-uploads/<asset-key>-<timestamp>.sql
  *
- * Production:
+ * Production (apply the whole file; do not reorder or skip the final promote):
  *   npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/....sql
+ *
+ * Prerequisite: migrations/002_safe_asset_replacement.sql applied once.
  *
  * Never commit binaries or generated SQL.
  */
@@ -29,6 +36,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
 
 import {
   D1_SQL_CHUNK_BYTES,
@@ -73,7 +81,7 @@ if (!Number.isFinite(chunkSize) || chunkSize < 1000) {
   process.exit(1);
 }
 
-const chunkCount = Math.max(1, Math.ceil(bytes.length / chunkSize));
+const chunkCount = Math.max(1, Math.ceil(bytes.length / chunkSize) || 1);
 const version =
   args.version ||
   (args.key === "book-preview" ? DEFAULT_BOOK_PREVIEW_VERSION : null);
@@ -96,12 +104,22 @@ if (args.key === "book-preview") {
 const contentType =
   args["content-type"] || guessContentType(args.key, filename);
 const now = Math.floor(Date.now() / 1000);
+const contentId =
+  args.key +
+  "#" +
+  String(version || "na").replace(/[^A-Za-z0-9._-]+/g, "_") +
+  "#" +
+  String(now) +
+  "#" +
+  randomBytes(4).toString("hex");
 
 const lines = [];
-lines.push(`DELETE FROM asset_chunks WHERE asset_key = '${esc(args.key)}';`);
-lines.push(`DELETE FROM assets WHERE asset_key = '${esc(args.key)}';`);
 lines.push(
-  `INSERT INTO assets (asset_key, object_key, filename, content_type, size_bytes, chunk_count, updated_at, version, display_label) VALUES ('${esc(args.key)}', '${esc(objectKey)}', '${esc(filename)}', '${esc(contentType)}', ${bytes.length}, ${chunkCount}, ${now}, ${sqlText(version)}, '${esc(displayLabel)}');`
+  "-- Safe asset replacement: stage under content_id, then promote asset_live."
+);
+lines.push("-- Do not delete the previous live content. Apply this file in order.");
+lines.push(
+  `INSERT INTO asset_contents (content_id, logical_key, object_key, filename, content_type, size_bytes, chunk_count, version, display_label, created_at, ready) VALUES ('${esc(contentId)}', '${esc(args.key)}', '${esc(objectKey)}', '${esc(filename)}', '${esc(contentType)}', ${bytes.length}, ${chunkCount}, ${sqlText(version)}, '${esc(displayLabel)}', ${now}, 0);`
 );
 
 let maxStatement = 0;
@@ -112,7 +130,7 @@ for (let i = 0; i < chunkCount; i++) {
   );
   const hex = Buffer.from(slice).toString("hex");
   const statement =
-    `INSERT INTO asset_chunks (asset_key, chunk_index, bytes) VALUES ('${esc(args.key)}', ${i}, X'${hex}');`;
+    `INSERT INTO asset_content_chunks (content_id, chunk_index, bytes) VALUES ('${esc(contentId)}', ${i}, X'${hex}');`;
   maxStatement = Math.max(maxStatement, Buffer.byteLength(statement, "utf8"));
   if (maxStatement >= 100000) {
     console.error(
@@ -124,6 +142,13 @@ for (let i = 0; i < chunkCount; i++) {
   }
   lines.push(statement);
 }
+
+lines.push(
+  `UPDATE asset_contents SET ready = 1 WHERE content_id = '${esc(contentId)}';`
+);
+lines.push(
+  `INSERT INTO asset_live (logical_key, content_id) VALUES ('${esc(args.key)}', '${esc(contentId)}') ON CONFLICT(logical_key) DO UPDATE SET content_id = excluded.content_id;`
+);
 
 const outDir = join(tmpdir(), "mbdd-d1-uploads");
 mkdirSync(outDir, { recursive: true });
@@ -142,9 +167,12 @@ writeFileSync(out, lines.join("\n") + "\n");
 console.log(
   [
     `Wrote ${out}`,
+    `content_id=${contentId}`,
     `bytes=${bytes.length} chunks=${chunkCount} chunk_bytes=${chunkSize} max_sql_bytes=${maxStatement}`,
     `version=${version || "(none)"} label=${displayLabel} filename=${filename}`,
-    "Apply to production D1:",
+    "Apply migration 002 once if this D1 has not been upgraded yet:",
+    "  npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql",
+    "Apply this upload to production D1 (whole file, in order):",
     `  npx wrangler d1 execute mbdd-gate --remote --file=${out}`,
     "Apply to local D1:",
     `  npx wrangler d1 execute mbdd-gate --file=${out}`

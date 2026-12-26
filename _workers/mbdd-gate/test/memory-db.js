@@ -7,6 +7,9 @@ export function createMemoryDb() {
     rate_limits: [],
     assets: [],
     asset_chunks: [],
+    asset_contents: [],
+    asset_content_chunks: [],
+    asset_live: [],
     download_events: []
   };
 
@@ -58,6 +61,43 @@ function runFirst(sql, args, tables) {
       }) || null
     );
   }
+  if (sql.startsWith("SELECT content_id FROM asset_live")) {
+    const row = tables.asset_live.find(function (r) {
+      return r.logical_key === args[0];
+    });
+    return row ? { content_id: row.content_id } : null;
+  }
+  if (sql.startsWith("SELECT content_id, logical_key, object_key, filename")) {
+    return (
+      tables.asset_contents.find(function (r) {
+        return r.content_id === args[0];
+      }) || null
+    );
+  }
+  if (sql.startsWith("SELECT asset_key AS logical_key, asset_key AS content_id")) {
+    const row = tables.assets.find(function (r) {
+      return r.asset_key === args[0];
+    });
+    if (!row) return null;
+    return {
+      logical_key: row.asset_key,
+      content_id: row.asset_key,
+      object_key: row.object_key,
+      filename: row.filename,
+      content_type: row.content_type,
+      size_bytes: row.size_bytes,
+      chunk_count: row.chunk_count,
+      version: row.version,
+      display_label: row.display_label,
+      ready: 1
+    };
+  }
+  if (sql.startsWith("SELECT asset_key FROM assets WHERE asset_key")) {
+    const row = tables.assets.find(function (r) {
+      return r.asset_key === args[0];
+    });
+    return row ? { asset_key: row.asset_key } : null;
+  }
   if (sql.startsWith("SELECT asset_key, object_key, filename")) {
     return (
       tables.assets.find(function (r) {
@@ -69,6 +109,15 @@ function runFirst(sql, args, tables) {
 }
 
 function runAll(sql, args, tables) {
+  if (sql.startsWith("SELECT chunk_index, bytes FROM asset_content_chunks")) {
+    return tables.asset_content_chunks
+      .filter(function (r) {
+        return r.content_id === args[0];
+      })
+      .sort(function (a, b) {
+        return a.chunk_index - b.chunk_index;
+      });
+  }
   if (sql.startsWith("SELECT chunk_index, bytes FROM asset_chunks")) {
     return tables.asset_chunks
       .filter(function (r) {
@@ -160,6 +209,49 @@ function runExec(sql, args, tables) {
       row.count += 1;
       changes = 1;
     }
+  } else if (sql.startsWith("INSERT INTO asset_contents")) {
+    tables.asset_contents.push({
+      content_id: args[0],
+      logical_key: args[1],
+      object_key: args[2],
+      filename: args[3],
+      content_type: args[4],
+      size_bytes: args[5],
+      chunk_count: args[6],
+      version: args[7],
+      display_label: args[8],
+      created_at: args[9],
+      ready: 0
+    });
+    changes = 1;
+  } else if (sql.startsWith("INSERT INTO asset_content_chunks")) {
+    tables.asset_content_chunks.push({
+      content_id: args[0],
+      chunk_index: args[1],
+      bytes: args[2]
+    });
+    changes = 1;
+  } else if (sql.startsWith("UPDATE asset_contents SET ready = 1")) {
+    const row = tables.asset_contents.find(function (r) {
+      return r.content_id === args[0];
+    });
+    if (row) {
+      row.ready = 1;
+      changes = 1;
+    }
+  } else if (sql.startsWith("INSERT INTO asset_live")) {
+    const existing = tables.asset_live.find(function (r) {
+      return r.logical_key === args[0];
+    });
+    if (existing) {
+      existing.content_id = args[1];
+    } else {
+      tables.asset_live.push({
+        logical_key: args[0],
+        content_id: args[1]
+      });
+    }
+    changes = 1;
   } else if (sql.startsWith("DELETE FROM asset_chunks")) {
     const before = tables.asset_chunks.length;
     tables.asset_chunks = tables.asset_chunks.filter(function (r) {

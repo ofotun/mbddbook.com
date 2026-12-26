@@ -1,5 +1,7 @@
 -- MbDD gate D1 schema (free plan). Max row size 2 MB: store files as chunks.
--- For an existing database, also apply migrations/001_asset_version_and_downloads.sql.
+-- For an existing database, apply migrations in order:
+--   migrations/001_asset_version_and_downloads.sql
+--   migrations/002_safe_asset_replacement.sql
 
 CREATE TABLE IF NOT EXISTS login_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -31,6 +33,7 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   window_start INTEGER NOT NULL
 );
 
+-- Legacy tables kept for migration compatibility and older tooling.
 CREATE TABLE IF NOT EXISTS assets (
   asset_key TEXT PRIMARY KEY,
   object_key TEXT NOT NULL,
@@ -48,6 +51,37 @@ CREATE TABLE IF NOT EXISTS asset_chunks (
   chunk_index INTEGER NOT NULL,
   bytes BLOB NOT NULL,
   PRIMARY KEY (asset_key, chunk_index)
+);
+
+-- Content-addressed private files. Upload stages under a new content_id,
+-- then a single asset_live update promotes it without deleting the previous file.
+CREATE TABLE IF NOT EXISTS asset_contents (
+  content_id TEXT PRIMARY KEY,
+  logical_key TEXT NOT NULL,
+  object_key TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  chunk_count INTEGER NOT NULL,
+  version TEXT,
+  display_label TEXT,
+  created_at INTEGER NOT NULL,
+  ready INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_asset_contents_logical
+  ON asset_contents(logical_key);
+
+CREATE TABLE IF NOT EXISTS asset_content_chunks (
+  content_id TEXT NOT NULL,
+  chunk_index INTEGER NOT NULL,
+  bytes BLOB NOT NULL,
+  PRIMARY KEY (content_id, chunk_index)
+);
+
+CREATE TABLE IF NOT EXISTS asset_live (
+  logical_key TEXT PRIMARY KEY,
+  content_id TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS download_events (

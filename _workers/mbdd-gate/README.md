@@ -15,7 +15,7 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 
 | Option | Asset key | Object key (logical) | Notes |
 |--------|-----------|----------------------|-------|
-| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.1.pdf` | Version lives in D1 `assets.version` / `display_label` / `filename`. Do not commit the PDF. |
+| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.1.pdf` | Version lives in D1 `asset_contents` (live via `asset_live`). Do not commit the PDF. |
 | Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.4.zip` | Do not commit the ZIP. |
 | Tool app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Internal key kept for compatibility. |
 | Tool panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Internal key kept for compatibility. |
@@ -40,7 +40,7 @@ Legacy unauthenticated `/api/download?token=` and `/api/kit-webhook` routes retu
 
 ## Book Preview versioning (single source of truth)
 
-Version, public label, download filename, and download records all come from the D1 `assets` row for `book-preview`:
+Version, public label, download filename, and download records all come from the **live** `asset_contents` row for `book-preview` (pointed to by `asset_live`):
 
 - `version` e.g. `1.1`
 - `display_label` e.g. `MbDD Book Preview v1.1`
@@ -48,10 +48,24 @@ Version, public label, download filename, and download records all come from the
 
 Do **not** claim a newer version on the site until that file is uploaded with matching `--version`.
 
+### Safe replacement model
+
+Uploads never delete or rewrite the currently live file. Each upload:
+
+1. Inserts a new `asset_contents` row with `ready = 0` under a unique `content_id`
+2. Inserts all `asset_content_chunks` for that `content_id`
+3. Sets `ready = 1` only after every chunk exists
+4. Upserts `asset_live.logical_key -> content_id` (the only promote step)
+
+Downloads pin one `content_id` for the whole read, validate chunk count and byte size, and fail closed (503) on incomplete data. A download that started on the old version keeps a complete old file even if a promote lands mid-transfer. An interrupted upload leaves `ready = 0` and is never promoted, so the previous live file stays available.
+
+Response headers `X-MbDD-Asset-Version` and `X-MbDD-Asset-Label` are CORS-exposed so the frontend can show the exact filename/version served.
+
 ### Update procedure (example: move from v1.1 to v1.2)
 
-1. Obtain the new PDF outside git.
-2. Generate SQL (writes under `/tmp/mbdd-d1-uploads/`, never into the repo):
+1. Ensure migration `002_safe_asset_replacement.sql` has been applied once (see below).
+2. Obtain the new PDF outside git.
+3. Generate SQL (writes under `/tmp/mbdd-d1-uploads/`, never into the repo):
 
 ```bash
 cd _workers/mbdd-gate
@@ -61,27 +75,31 @@ node scripts/upload-asset.mjs \
   --version 1.2
 ```
 
-3. Apply to production D1:
+4. Apply the **whole** generated SQL file to production D1, in order. Do not reorder, split, or skip the final `asset_live` promote. Do not hand-write `DELETE` against live content.
 
 ```bash
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
 ```
 
-4. Optionally set `BOOK_PREVIEW_VERSION = "1.2"` in `wrangler.toml` to match (D1 meta remains authoritative for served files).
-5. Smoke-test: sign in, confirm the download button shows `MbDD Book Preview v1.2`, download once, and verify a `download_events` row with `version = 1.2`.
+5. Optionally set `BOOK_PREVIEW_VERSION = "1.2"` in `wrangler.toml` to match (D1 meta remains authoritative for served files).
+6. Smoke-test: sign in, confirm the download button shows `MbDD Book Preview v1.2`, download once, and verify a `download_events` row with `version = 1.2`.
 
-Each authorised download inserts into `download_events` (email, asset key, version, filename, timestamp) **before** bytes are returned. If recording fails, the Worker returns 503 and does not send the file.
+Each authorised download inserts into `download_events` (email, asset key, version, filename, timestamp) **before** bytes are returned. If recording fails, or the live content fails chunk/size validation, the Worker returns 503 and does not send the file.
 
-## Existing D1 migration
+## Existing D1 migrations
 
-Non-destructive migration for the already-created `mbdd-gate` database:
+Apply in order on the already-created `mbdd-gate` database:
 
 ```bash
 cd _workers/mbdd-gate
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql
 ```
 
-If a statement fails because a column already exists, skip that `ALTER TABLE` line and continue with `CREATE TABLE` / `UPDATE`. Existing assets, tokens and sessions are preserved. Chunk SQL stays under the 100,000-byte statement limit (40,000-byte raw chunks).
+- `001` adds `version` / `display_label` on legacy `assets` plus `download_events`.
+- `002` adds `asset_contents`, `asset_content_chunks`, and `asset_live`, then copies existing rows so current files keep working. It does not delete legacy tables.
+
+If a statement fails because a column or table already exists, skip that step and continue. Existing assets, tokens and sessions are preserved. Chunk SQL stays under the 100,000-byte statement limit (40,000-byte raw chunks).
 
 ## Kit double opt-in
 
@@ -105,6 +123,8 @@ Exact HTTPS origins only:
 - `https://mbddbook.com`
 - `https://www.mbddbook.com`
 
+Exposed response headers (for download filename/version UI): `Content-Disposition`, `X-MbDD-Asset-Version`, `X-MbDD-Asset-Label`.
+
 ## Exact setup checklist for Fikayo
 
 ### 1. Kit (Free)
@@ -122,8 +142,9 @@ Confirm `hello@bisonel.com` can send with display name MbDD.
 cd _workers/mbdd-gate
 # database_id already set for mbdd-gate
 npx wrangler d1 execute mbdd-gate --remote --file=./schema.sql
-# or, for an existing DB with data:
+# or, for an existing DB with data, apply migrations in order:
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql
 npx wrangler secret put KIT_API_KEY
 # KIT_FORM_ID and TOKEN_PEPPER already saved
 npx wrangler secret put ZOHO_CLIENT_ID
@@ -134,6 +155,8 @@ npx wrangler deploy
 ```
 
 ### 4. Upload private files
+
+Apply migration `002` before the first safe upload. Each generated SQL file stages under a new `content_id` and promotes via `asset_live` only; apply the whole file remotely.
 
 ```bash
 node scripts/upload-asset.mjs \
@@ -156,7 +179,7 @@ node scripts/upload-asset.mjs --key wizard-app --file /secure/path/wizard-app.js
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/wizard-app-....sql
 ```
 
-Always use `--remote` for production D1 uploads.
+Always use `--remote` for production D1 uploads. Never delete live `asset_contents` / chunks while subscribers may be downloading.
 
 ### 5. Wire the public site
 

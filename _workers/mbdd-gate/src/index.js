@@ -472,7 +472,22 @@ async function handleDownload(request, env, path) {
     return json({ error: "Unknown asset." }, 404);
   }
 
-  const asset = await readAssetBytes(env.DB, assetKey);
+  let asset;
+  try {
+    asset = await readAssetBytes(env.DB, assetKey);
+  } catch (err) {
+    if (err && err.code === "asset_incomplete") {
+      console.error("download incomplete asset", assetKey);
+      return json(
+        {
+          error:
+            "This file is temporarily unavailable. The publisher may be replacing it. Please try again shortly."
+        },
+        503
+      );
+    }
+    throw err;
+  }
   if (!asset) {
     return json(
       {
