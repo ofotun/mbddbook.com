@@ -1,17 +1,33 @@
 /**
- * MbDD gated delivery Worker (DEC-01 / DEC-04)
- *
- * Routes:
- *   POST /api/subscribe     - validate consent, Kit double opt-in subscribe + tags
- *   GET  /api/download      - verify HMAC token, stream private R2 object
- *   POST /api/kit-webhook   - on confirmed subscription, mint 72h signed download URL
- *
- * Never returns a download URL from /api/subscribe. Downloads only after
- * double opt-in confirmation (webhook) and a valid signed token.
+ * MbDD early-access gate Worker
+ * Kit Free DOI + Zoho Mail EU magic links + D1 sessions/files.
+ * Legacy 72-hour unauthenticated download routes are removed.
  */
 
-const KIT_API = "https://api.kit.com/v4";
-const DEFAULT_TTL = 72 * 60 * 60; // 72 hours
+import wizardClientSource from "./wizard/diagnostic.client.js";
+import { readAssetBytes, resolveAssetKey } from "./assets.js";
+import {
+  consumeLoginToken,
+  createLoginToken,
+  createSession,
+  requireAuthenticatedSession,
+  revokeSession,
+  revokeSessionsForEmail
+} from "./auth.js";
+import { corsPreflight, html, json, withCors } from "./cors.js";
+import { isValidEmail, normaliseEmail, nowSeconds } from "./crypto.js";
+import {
+  subscribeWithDoubleOptIn,
+  verifyConfirmedFormMember
+} from "./kit.js";
+import { renderLoginPage } from "./login-page.js";
+import { checkRateLimit, clientIp } from "./rate-limit.js";
+import { sendSignInEmail } from "./zoho.js";
+
+const GENERIC_SUBSCRIBE =
+  "If that address can be subscribed, you will receive a Kit confirmation email shortly. Confirm the email before requesting sign-in.";
+const GENERIC_LOGIN =
+  "If that address is eligible for early access, a sign-in link has been sent. The link expires in 15 minutes and is single-use.";
 
 export default {
   async fetch(request, env, ctx) {
@@ -23,478 +39,450 @@ export default {
     }
 
     try {
-      if (request.method === "POST" && url.pathname === "/api/subscribe") {
-        return withCors(env, origin, await handleSubscribe(request, env));
-      }
-      if (request.method === "GET" && url.pathname === "/api/download") {
-        return withCors(env, origin, await handleDownload(request, env, url));
-      }
-      if (request.method === "POST" && url.pathname === "/api/kit-webhook") {
-        return withCors(env, origin, await handleKitWebhook(request, env, ctx));
-      }
-      if (request.method === "GET" && url.pathname === "/health") {
-        return withCors(
-          env,
-          origin,
-          json({ ok: true, service: "mbdd-gate" }, 200)
-        );
-      }
-      return withCors(env, origin, json({ error: "Not found" }, 404));
+      const response = await route(request, env, ctx, url);
+      return withCors(env, origin, response);
     } catch (err) {
-      console.error("mbdd-gate error", err);
+      console.error("mbdd-gate error", err && err.code ? err.code : "internal");
       return withCors(
         env,
         origin,
-        json({ error: "Internal error", message: "Request failed." }, 500)
+        json({ error: "Request failed." }, 500)
       );
     }
   }
 };
 
-async function handleSubscribe(request, env) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "Invalid JSON payload" }, 400);
+async function route(request, env, ctx, url) {
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method;
+
+  if (method === "GET" && (path === "/" || path === "/health")) {
+    return json({
+      ok: true,
+      service: "mbdd-gate",
+      configured: isConfigured(env)
+    });
   }
 
-  const email = String(body.email || "")
-    .trim()
-    .toLowerCase();
-  const firstName = String(body.first_name || body.firstName || "").trim();
-  const role = String(body.role || "").trim();
-  const consent = body.consent === true || body.consent === "yes";
-  const mode = String(body.mode || "").trim();
-  const taxBand = String(body.tax_band || body.taxBand || "").trim();
-  const tags = Array.isArray(body.tags) ? body.tags.map(String) : [];
-  const referrer = String(body.referrer || "").trim() || null;
+  if (method === "POST" && path === "/api/subscribe") {
+    return handleSubscribe(request, env);
+  }
+  if (method === "POST" && path === "/api/login/request") {
+    return handleLoginRequest(request, env, url);
+  }
+  if (method === "GET" && path === "/login") {
+    return handleLoginGet(url);
+  }
+  if (method === "POST" && path === "/api/login/confirm") {
+    return handleLoginConfirm(request, env);
+  }
+  if (method === "POST" && path === "/api/logout") {
+    return handleLogout(request, env);
+  }
+  if (method === "GET" && path === "/api/session") {
+    return handleSession(request, env);
+  }
+  if (method === "GET" && path === "/api/wizard/app.js") {
+    return handleWizardJs(request, env);
+  }
+  if (method === "GET" && path === "/api/wizard/panel") {
+    return handleWizardPanel(request, env);
+  }
+  if (method === "GET" && path.startsWith("/api/download/")) {
+    return handleDownload(request, env, path);
+  }
 
-  if (!email || !isValidEmail(email)) {
-    return json({ error: "Valid work email is required." }, 400);
-  }
-  if (!firstName) {
-    return json({ error: "First name is required." }, 400);
-  }
-  if (!consent) {
+  // Explicitly reject legacy unauthenticated download / webhook bypass routes.
+  if (
+    path === "/api/download" ||
+    path === "/api/kit-webhook" ||
+    path.startsWith("/api/download?")
+  ) {
     return json(
       {
         error:
-          "UK GDPR consent is required. Subscribe to the weekly MbDD Newsletter to receive your Diagnostic Report and 3-Template Starter Pack."
+          "This route is disabled. Early-access downloads require a confirmed newsletter subscription and an active signed-in session."
       },
-      400
+      410
     );
   }
-  if (!env.KIT_API_KEY || !env.KIT_FORM_ID) {
+
+  return json({ error: "Not found" }, 404);
+}
+
+function isConfigured(env) {
+  return !!(
+    env.DB &&
+    env.KIT_API_KEY &&
+    env.KIT_FORM_ID &&
+    env.TOKEN_PEPPER &&
+    env.ZOHO_CLIENT_ID &&
+    env.ZOHO_CLIENT_SECRET &&
+    env.ZOHO_REFRESH_TOKEN &&
+    env.ZOHO_ACCOUNT_ID
+  );
+}
+
+function requireDb(env) {
+  if (!env.DB) {
+    const err = new Error("db_unconfigured");
+    err.code = "db_unconfigured";
+    throw err;
+  }
+  return env.DB;
+}
+
+async function handleSubscribe(request, env) {
+  if (!isConfigured(env)) {
     return json(
       {
-        error: "Kit is not configured on this Worker yet.",
-        message: "Set KIT_API_KEY and KIT_FORM_ID Worker secrets."
+        error: "Early access is not configured yet.",
+        message: GENERIC_SUBSCRIBE
       },
       503
     );
   }
-
-  // 1) Create / upsert subscriber as inactive so double opt-in stays required.
-  await kitPost(env, "/subscribers", {
-    email_address: email,
-    first_name: firstName,
-    state: "inactive",
-    fields: {
-      role: role || null,
-      mbdd_mode: mode || null,
-      mbdd_tax_band: taxBand || null
-    }
-  });
-
-  // 2) Add to form (Kit form settings must send confirmation email).
-  await kitPost(env, `/forms/${env.KIT_FORM_ID}/subscribers`, {
-    email_address: email,
-    referrer
-  });
-
-  // 3) Apply lead-scoring tags (create-by-name if needed, then tag subscriber).
-  const tagNames = uniqueTags(tags, mode, taxBand, role);
-  for (const tagName of tagNames) {
-    try {
-      await ensureTagAndSubscribe(env, tagName, email);
-    } catch (tagErr) {
-      console.warn("tag apply failed", tagName, tagErr);
-    }
-  }
-
-  // Hard rule: never return a download URL from subscribe.
-  return json(
-    {
-      status: "pending_confirmation",
-      message:
-        "Check your inbox to confirm your subscription. Your Diagnostic Report and 3-Template Starter Pack will be available after you confirm. No download link is returned from this endpoint."
-    },
-    200
+  const db = requireDb(env);
+  const ip = clientIp(request);
+  const limited = await checkRateLimit(
+    db,
+    "sub:ip:" + ip,
+    Number(env.RATE_LIMIT_SUBSCRIBE_PER_IP || 20),
+    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
   );
-}
-
-async function handleDownload(request, env, url) {
-  const token = url.searchParams.get("token") || "";
-  if (!token) {
-    return json({ error: "Missing download token." }, 400);
-  }
-  if (!env.DOWNLOAD_SIGNING_SECRET) {
-    return json({ error: "Download signing is not configured." }, 503);
-  }
-  if (!env.MBDD_PRIVATE_ASSETS) {
-    return json({ error: "Private asset bucket is not bound." }, 503);
-  }
-
-  const verified = await verifyDownloadToken(token, env.DOWNLOAD_SIGNING_SECRET);
-  if (!verified.ok) {
-    return json({ error: verified.error }, 403);
-  }
-
-  const objectKey =
-    verified.payload.key ||
-    env.STARTER_PACK_OBJECT_KEY ||
-    "starter-pack/mbdd-3-template-starter-pack.zip";
-
-  const object = await env.MBDD_PRIVATE_ASSETS.get(objectKey);
-  if (!object) {
-    return json({ error: "Gated file not found." }, 404);
-  }
-
-  const filename =
-    objectKey.split("/").pop() || "mbdd-3-template-starter-pack.zip";
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set("etag", object.httpEtag);
-  headers.set(
-    "Content-Disposition",
-    `attachment; filename="${filename.replace(/"/g, "")}"`
-  );
-  headers.set("X-Robots-Tag", "noindex, nofollow");
-  headers.set("Cache-Control", "private, no-store");
-
-  return new Response(object.body, { status: 200, headers });
-}
-
-/**
- * Kit webhook (or Automations webhook) after subscriber confirms.
- * Expected JSON shapes (tolerant):
- *   { subscriber: { email_address, state }, event: "subscriber.subscriber_activate" }
- *   { email_address, state: "active" }
- *   { email: "...", confirmed: true }
- *
- * On confirmation, mint a 72-hour HMAC-signed download URL. In production,
- * send that URL via a Kit broadcast / automation sequence (or transactional
- * email). This endpoint returns the URL to the webhook caller for wiring;
- * it never exposes the R2 object publicly.
- */
-async function handleKitWebhook(request, env, ctx) {
-  if (env.KIT_WEBHOOK_SECRET) {
-    const provided =
-      request.headers.get("X-Kit-Webhook-Secret") ||
-      request.headers.get("X-Webhook-Secret") ||
-      "";
-    if (provided !== env.KIT_WEBHOOK_SECRET) {
-      return json({ error: "Unauthorised webhook." }, 401);
-    }
+  if (!limited.ok) {
+    return json({ message: GENERIC_SUBSCRIBE }, 200);
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON payload" }, 400);
+    return json({ message: GENERIC_SUBSCRIBE }, 200);
   }
 
-  const email = extractWebhookEmail(body);
-  const state = extractWebhookState(body);
-  const confirmed =
-    state === "active" ||
-    body.confirmed === true ||
-    /activate|confirm|subscribe/i.test(String(body.event || body.type || ""));
+  const email = normaliseEmail(body.email);
+  const firstName = String(body.first_name || body.firstName || "").trim();
+  const consent = body.consent === true || body.consent === "yes";
+  const referrer = String(body.referrer || "").trim() || null;
 
-  if (!email || !isValidEmail(email)) {
-    return json({ error: "Webhook missing subscriber email." }, 400);
-  }
-  if (!confirmed) {
+  if (!isValidEmail(email) || !firstName || !consent) {
     return json(
       {
-        status: "ignored",
-        message: "Subscriber not confirmed yet. No download URL minted."
+        error:
+          "Work email, first name, and UK GDPR consent are required to subscribe."
       },
-      200
+      400
     );
   }
-  if (!env.DOWNLOAD_SIGNING_SECRET) {
-    return json({ error: "DOWNLOAD_SIGNING_SECRET is not set." }, 503);
-  }
 
-  const ttl = Number(env.DOWNLOAD_TTL_SECONDS || DEFAULT_TTL);
-  const objectKey =
-    env.STARTER_PACK_OBJECT_KEY ||
-    "starter-pack/mbdd-3-template-starter-pack.zip";
-  const exp = Math.floor(Date.now() / 1000) + ttl;
-  const token = await signDownloadToken(
-    { email, key: objectKey, exp },
-    env.DOWNLOAD_SIGNING_SECRET
-  );
-
-  const downloadUrl = new URL(request.url);
-  downloadUrl.pathname = "/api/download";
-  downloadUrl.search = `?token=${encodeURIComponent(token)}`;
-
-  // Optional: persist / forward for Kit automation personalisation.
-  // ctx.waitUntil can call an outbound notifier if you add one later.
-  ctx && ctx.waitUntil && ctx.waitUntil(Promise.resolve());
-
-  return json(
-    {
-      status: "confirmed",
-      email,
-      expires_at: new Date(exp * 1000).toISOString(),
-      download_url: downloadUrl.toString(),
-      message:
-        "Signed 72-hour download URL minted after double opt-in confirmation. Deliver this URL by email only. Do not expose it on the public diagnostic page."
-    },
-    200
-  );
-}
-
-function uniqueTags(tags, mode, taxBand, role) {
-  const out = ["mbdd-wizard"];
-  tags.forEach(function (t) {
-    if (t) out.push(String(t));
-  });
-  if (mode) out.push("Mode-" + mode);
-  if (taxBand) {
-    const taxTag =
-      taxBand === "Critical"
-        ? "CriticalTax"
-        : taxBand === "Elevated"
-          ? "ElevatedTax"
-          : "LowTax";
-    out.push(taxTag);
-  }
-  if (role) {
-    // Role string may already be a display label; keep a coarse tier if present in tags.
-  }
-  return Array.from(new Set(out.map(function (t) {
-    return String(t).trim();
-  }).filter(Boolean)));
-}
-
-async function ensureTagAndSubscribe(env, tagName, email) {
-  // List tags and find by name; create if missing.
-  const listed = await kitGet(env, "/tags?per_page=500");
-  const existing = (listed.tags || []).find(function (t) {
-    return String(t.name).toLowerCase() === String(tagName).toLowerCase();
-  });
-  let tagId = existing && existing.id;
-  if (!tagId) {
-    const created = await kitPost(env, "/tags", { name: tagName });
-    tagId = created.tag && created.tag.id;
-  }
-  if (!tagId) throw new Error("Unable to resolve tag " + tagName);
-  await kitPost(env, `/tags/${tagId}/subscribers`, {
-    email_address: email
-  });
-}
-
-async function kitPost(env, path, body) {
-  const res = await fetch(KIT_API + path, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-Kit-Api-Key": env.KIT_API_KEY
-    },
-    body: JSON.stringify(body)
-  });
-  const data = await res.json().catch(function () {
-    return {};
-  });
-  if (!res.ok) {
-    const message =
-      (data.errors && data.errors.join(", ")) ||
-      data.message ||
-      "Kit API error " + res.status;
-    const err = new Error(message);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
-
-async function kitGet(env, path) {
-  const res = await fetch(KIT_API + path, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      "X-Kit-Api-Key": env.KIT_API_KEY
-    }
-  });
-  const data = await res.json().catch(function () {
-    return {};
-  });
-  if (!res.ok) {
-    throw new Error("Kit API GET failed " + res.status);
-  }
-  return data;
-}
-
-async function signDownloadToken(payload, secret) {
-  const body = base64UrlEncode(JSON.stringify(payload));
-  const sig = await hmacSha256(secret, body);
-  return body + "." + sig;
-}
-
-async function verifyDownloadToken(token, secret) {
-  const parts = String(token).split(".");
-  if (parts.length !== 2) {
-    return { ok: false, error: "Malformed token." };
-  }
-  const body = parts[0];
-  const sig = parts[1];
-  const expected = await hmacSha256(secret, body);
-  if (!timingSafeEqual(sig, expected)) {
-    return { ok: false, error: "Invalid token signature." };
-  }
-  let payload;
   try {
-    payload = JSON.parse(base64UrlDecode(body));
+    await subscribeWithDoubleOptIn(env, email, firstName, referrer);
+  } catch (err) {
+    console.error("subscribe failed", err && err.code ? err.code : "error");
+    // Still generic externally when Kit fails after validation.
+    return json({ message: GENERIC_SUBSCRIBE }, 200);
+  }
+
+  return json({ status: "pending_confirmation", message: GENERIC_SUBSCRIBE }, 200);
+}
+
+async function handleLoginRequest(request, env, url) {
+  if (!isConfigured(env)) {
+    return json({ message: GENERIC_LOGIN }, 503);
+  }
+  const db = requireDb(env);
+  const ip = clientIp(request);
+
+  let body;
+  try {
+    body = await request.json();
   } catch {
-    return { ok: false, error: "Invalid token payload." };
+    return json({ message: GENERIC_LOGIN }, 200);
   }
-  const now = Math.floor(Date.now() / 1000);
-  if (!payload.exp || now > Number(payload.exp)) {
-    return { ok: false, error: "Download link has expired." };
+  const email = normaliseEmail(body.email);
+  if (!isValidEmail(email)) {
+    return json({ message: GENERIC_LOGIN }, 200);
   }
-  return { ok: true, payload };
-}
 
-async function hmacSha256(secret, message) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
+  const ipLimit = await checkRateLimit(
+    db,
+    "login:ip:" + ip,
+    Number(env.RATE_LIMIT_LOGIN_PER_IP || 20),
+    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
   );
-  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-  return base64UrlEncodeBytes(new Uint8Array(signature));
-}
-
-function base64UrlEncode(str) {
-  const bytes = new TextEncoder().encode(str);
-  return base64UrlEncodeBytes(bytes);
-}
-
-function base64UrlEncodeBytes(bytes) {
-  let binary = "";
-  bytes.forEach(function (b) {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function base64UrlDecode(str) {
-  const padded = str.replace(/-/g, "+").replace(/_/g, "/");
-  const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
-  const binary = atob(padded + pad);
-  const bytes = Uint8Array.from(binary, function (c) {
-    return c.charCodeAt(0);
-  });
-  return new TextDecoder().decode(bytes);
-}
-
-function timingSafeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) {
-    return false;
+  const emailLimit = await checkRateLimit(
+    db,
+    "login:email:" + email,
+    Number(env.RATE_LIMIT_LOGIN_PER_EMAIL || 5),
+    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
+  );
+  if (!ipLimit.ok || !emailLimit.ok) {
+    return json({ message: GENERIC_LOGIN }, 200);
   }
-  let out = 0;
-  for (let i = 0; i < a.length; i++) {
-    out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+
+  let membership;
+  try {
+    membership = await verifyConfirmedFormMember(env, email);
+  } catch (err) {
+    console.error("kit verify failed", err && err.code ? err.code : "error");
+    return json({ error: "Unable to verify subscription right now." }, 503);
   }
-  return out === 0;
+
+  if (!membership.ok) {
+    if (
+      membership.reason === "kit_unconfigured" ||
+      membership.reason === "kit_unavailable" ||
+      membership.reason === "kit_error"
+    ) {
+      return json({ error: "Unable to verify subscription right now." }, 503);
+    }
+    // Unsubscribed / unconfirmed / unknown: revoke anything local and stay generic.
+    if (membership.reason === "not_active" || membership.state === "cancelled") {
+      await revokeSessionsForEmail(db, env, email);
+    }
+    return json({ message: GENERIC_LOGIN }, 200);
+  }
+
+  try {
+    const token = await createLoginToken(db, env, email);
+    const loginUrl = new URL("/login", url.origin);
+    loginUrl.searchParams.set("token", token.rawToken);
+    await sendSignInEmail(env, email, loginUrl.toString());
+  } catch (err) {
+    console.error("login email failed", err && err.code ? err.code : "error");
+    return json({ error: "Unable to send sign-in email right now." }, 503);
+  }
+
+  return json({ message: GENERIC_LOGIN }, 200);
 }
 
-function extractWebhookEmail(body) {
-  return (
-    (body.subscriber &&
-      (body.subscriber.email_address || body.subscriber.email)) ||
-    body.email_address ||
-    body.email ||
-    ""
-  )
-    .toString()
-    .trim()
-    .toLowerCase();
+function handleLoginGet(url) {
+  const token = url.searchParams.get("token") || "";
+  return html(renderLoginPage({ token: token, siteOrigin: "https://mbddbook.com" }));
 }
 
-function extractWebhookState(body) {
-  return (
-    (body.subscriber && body.subscriber.state) ||
-    body.state ||
-    ""
-  )
-    .toString()
-    .trim()
-    .toLowerCase();
+async function handleLoginConfirm(request, env) {
+  if (!isConfigured(env)) {
+    return json({ error: "Sign-in is not configured yet." }, 503);
+  }
+  const db = requireDb(env);
+  const contentType = request.headers.get("Content-Type") || "";
+  let token = "";
+  let format = "json";
+
+  if (contentType.includes("application/json")) {
+    const body = await request.json().catch(function () {
+      return {};
+    });
+    token = String(body.token || "");
+    format = String(body.format || "json");
+  } else {
+    const form = await request.formData();
+    token = String(form.get("token") || "");
+    format = String(form.get("format") || "redirect");
+  }
+
+  const consumed = await consumeLoginToken(db, env, token);
+  if (!consumed.ok) {
+    const message =
+      consumed.reason === "expired_token"
+        ? "This sign-in link has expired. Request a new one from the diagnostic page."
+        : consumed.reason === "reused_token"
+          ? "This sign-in link has already been used. Request a new one from the diagnostic page."
+          : "This sign-in link is not valid. Request a new one from the diagnostic page.";
+    if (format === "redirect") {
+      return html(
+        renderLoginPage({
+          token: "",
+          error: message,
+          siteOrigin: env.SITE_ORIGIN || "https://mbddbook.com"
+        }),
+        400
+      );
+    }
+    return json({ error: message }, 400);
+  }
+
+  const membership = await verifyConfirmedFormMember(env, consumed.email);
+  if (!membership.ok) {
+    await revokeSessionsForEmail(db, env, consumed.email);
+    const message =
+      "Your newsletter subscription could not be verified. Confirm your Kit email, then try again.";
+    if (format === "redirect") {
+      return html(
+        renderLoginPage({
+          token: "",
+          error: message,
+          siteOrigin: env.SITE_ORIGIN || "https://mbddbook.com"
+        }),
+        403
+      );
+    }
+    return json({ error: message }, 403);
+  }
+
+  const session = await createSession(db, env, consumed.email);
+  const site = env.SITE_ORIGIN || "https://mbddbook.com";
+  if (format === "redirect") {
+    const dest =
+      site.replace(/\/$/, "") +
+      "/diagnostic/#access_token=" +
+      encodeURIComponent(session.sessionToken);
+    return html(
+      `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signed in</title></head><body><p>Signed in. Continuing to MbDD…</p><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
+    );
+  }
+
+  return json({
+    status: "signed_in",
+    session_token: session.sessionToken,
+    expires_at: session.expiresAt,
+    email: session.email
+  });
 }
 
-function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+async function handleLogout(request, env) {
+  if (!env.DB || !env.TOKEN_PEPPER) {
+    return json({ status: "signed_out" }, 200);
+  }
+  const header = request.headers.get("Authorization") || "";
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (match) {
+    await revokeSession(env.DB, env, match[1].trim());
+  }
+  return json({ status: "signed_out" }, 200);
 }
 
-function json(data, status) {
-  return new Response(JSON.stringify(data), {
-    status: status || 200,
+async function handleSession(request, env) {
+  if (!isConfigured(env)) {
+    return json({ error: "Not configured." }, 503);
+  }
+  const auth = await requireAuthenticatedSession(env.DB, env, request);
+  if (!auth.ok) {
+    return json({ authenticated: false, error: auth.reason }, auth.status);
+  }
+  return json({
+    authenticated: true,
+    email: auth.email,
+    checked_at: nowSeconds()
+  });
+}
+
+async function handleWizardJs(request, env) {
+  if (!isConfigured(env)) {
+    return json({ error: "Not configured." }, 503);
+  }
+  const auth = await requireAuthenticatedSession(env.DB, env, request);
+  if (!auth.ok) {
+    return json({ error: "Unauthorised." }, auth.status);
+  }
+  return new Response(String(wizardClientSource), {
+    status: 200,
     headers: {
-      "Content-Type": "application/json; charset=utf-8",
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow"
     }
   });
 }
 
-function corsHeaders(env, origin) {
-  const allowed = env.ALLOWED_ORIGIN || "https://mbddbook.com";
-  let allow = allowed;
-  if (origin) {
-    try {
-      const host = new URL(origin).host;
-      if (origin === allowed || host === "mbddbook.com" || host.endsWith(".mbddbook.com")) {
-        allow = origin;
-      }
-    } catch {
-      allow = allowed;
-    }
+async function handleWizardPanel(request, env) {
+  if (!isConfigured(env)) {
+    return json({ error: "Not configured." }, 503);
   }
-  return {
-    "Access-Control-Allow-Origin": allow,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Accept, X-Kit-Webhook-Secret, X-Webhook-Secret",
-    "Access-Control-Max-Age": "86400",
-    Vary: "Origin"
-  };
+  const auth = await requireAuthenticatedSession(env.DB, env, request);
+  if (!auth.ok) {
+    return json({ error: "Unauthorised." }, auth.status);
+  }
+  return html(wizardPanelHtml());
 }
 
-function withCors(env, origin, response) {
-  const headers = new Headers(response.headers);
-  const cors = corsHeaders(env, origin);
-  Object.keys(cors).forEach(function (key) {
-    headers.set(key, cors[key]);
-  });
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
+async function handleDownload(request, env, path) {
+  if (!isConfigured(env)) {
+    return json({ error: "Not configured." }, 503);
+  }
+  const auth = await requireAuthenticatedSession(env.DB, env, request);
+  if (!auth.ok) {
+    return json({ error: "Unauthorised." }, auth.status);
+  }
+
+  const name = path.slice("/api/download/".length);
+  const assetKey = resolveAssetKey(env, name);
+  if (!assetKey) {
+    return json({ error: "Unknown asset." }, 404);
+  }
+
+  const asset = await readAssetBytes(env.DB, assetKey);
+  if (!asset) {
+    return json(
+      {
+        error:
+          "This early-access file is not uploaded yet. Ask the publisher to load it into D1."
+      },
+      404
+    );
+  }
+
+  const filename = asset.meta.filename || assetKey;
+  return new Response(asset.bytes, {
+    status: 200,
+    headers: {
+      "Content-Type": asset.meta.content_type || "application/octet-stream",
+      "Content-Disposition":
+        'attachment; filename="' + String(filename).replace(/"/g, "") + '"',
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow"
+    }
   });
 }
 
-function corsPreflight(env, origin) {
-  return new Response(null, {
-    status: 204,
-    headers: corsHeaders(env, origin)
-  });
+function wizardPanelHtml() {
+  return `<div id="diagnostic-app" class="diagnostic-app">
+  <div class="wizard-progress-block">
+    <div class="wizard-progress-meta"><span id="wizard-progress-label">Question 1 of 8</span></div>
+    <div class="wizard-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="8" aria-valuenow="1" aria-labelledby="wizard-progress-label">
+      <span id="wizard-progress" class="wizard-progress-fill"></span>
+    </div>
+  </div>
+  <div id="wizard-step" class="wizard-panel" aria-live="polite" tabindex="-1"></div>
+  <div id="wizard-nav" class="wizard-nav">
+    <button type="button" class="btn btn-ghost" id="wizard-back" disabled>Back</button>
+    <button type="button" class="btn btn-primary" id="wizard-next">Continue</button>
+  </div>
+  <div id="wizard-results" class="wizard-results" hidden tabindex="-1">
+    <p class="eyebrow">Subscriber results</p>
+    <h2>Your diagnostic snapshot</h2>
+    <p class="wizard-help">Recommended Mode, Innovation Tax severity, and the top two MbDD artefacts for your path.</p>
+    <article class="result-block">
+      <p class="result-label">Recommended Mode</p>
+      <h3 id="result-mode"></h3>
+      <p id="result-mode-rationale" class="result-copy"></p>
+    </article>
+    <article class="result-block">
+      <p class="result-label">Innovation Tax Severity</p>
+      <p id="result-tax-band" class="result-band"></p>
+      <div id="result-tax-summary" class="result-copy"></div>
+    </article>
+    <article class="result-block">
+      <p class="result-label">Top 2 Recommended MbDD Artefacts</p>
+      <ul id="result-artefacts" class="artefact-list"></ul>
+    </article>
+    <div class="cta-row">
+      <button type="button" class="btn btn-ghost" id="wizard-rerun">Reset and re-run diagnostic</button>
+    </div>
+  </div>
+  <button type="button" class="btn btn-ghost visually-hidden-focusable" id="wizard-reset">Reset diagnostic</button>
+</div>`;
 }
+
+// Exported for unit tests.
+export const __test = {
+  handleSubscribe,
+  handleLoginRequest,
+  handleLoginConfirm,
+  handleDownload,
+  isConfigured,
+  GENERIC_LOGIN,
+  GENERIC_SUBSCRIBE
+};

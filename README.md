@@ -42,14 +42,14 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | Path | Purpose |
 |------|---------|
 | `index.html` | Book overview (`/`) |
-| `diagnostic/index.html` | Mode & Innovation Tax Diagnostic wizard (`/diagnostic/`) |
+| `diagnostic/index.html` | Early access: subscribe + sign-in (`/diagnostic/`) |
 | `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
 | `contact/index.html` | Get notified placeholder (`/contact/`) |
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
-| `js/kit-config.js` | Kit / Worker placeholder config for gated unlock |
-| `js/diagnostic.js` | Wizard scoring + gating form behaviour |
-| `workers/mbdd-gate/` | Cloudflare Worker blueprint (Kit double opt-in + R2 downloads) |
+| `js/kit-config.js` | Worker endpoint placeholders (`PLACEHOLDER_MODE`) |
+| `js/early-access.js` | Public subscribe / sign-in / download client |
+| `workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private wizard/files) |
 | `404.html` | Custom not-found page |
 | `sitemap.xml` / `robots.txt` | Sitemap and crawler rules |
 | `css/styles.css` | Site styles |
@@ -60,12 +60,11 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | `assets/og-cover.png` | Legacy Open Graph image |
 | `assets/mbdd-mark.png` | Brand mark |
 
-No build step required for the site. No analytics or trackers. Gated starter-pack binaries are **not** in this repo; see `workers/mbdd-gate/README.md` for Kit + R2 go-live steps.
+No build step required for the site. No analytics or trackers. Wizard scoring, book preview PDF, and sample template ZIP binaries are **not** in public Pages files; see `workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live steps.
 
 ## Links
 
-- Book site email: mbdd@bisonel.com
+- Book site email / consulting: mbdd@bisonel.com
 - Author site: https://otunfikayo.com
-- Advisory / workshops (email booking): https://otunfikayo.com/contact/
 - LinkedIn: https://linkedin.com/in/ofotun
 - Privacy: https://mbddbook.com/privacy/

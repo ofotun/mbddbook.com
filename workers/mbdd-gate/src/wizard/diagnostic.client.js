@@ -1,3 +1,4 @@
+/** Private MbDD wizard client. Served only to authenticated confirmed subscribers via the Worker. */
 /**
  * MbDD Mode & Innovation Tax Diagnostic Wizard
  * Grounded in Template 2.1 (Mode Diagnostic) and Template 3.1 (Innovation Tax Assessment).
@@ -661,12 +662,7 @@
   }
 
   function getKitConfig() {
-    return window.MBDD_KIT_CONFIG || {
-      WORKER_ENDPOINT: "",
-      KIT_FORM_ID: "",
-      PLACEHOLDER_MODE: true,
-      REFERRER: "https://mbddbook.com/diagnostic/"
-    };
+    return { PLACEHOLDER_MODE: true, WORKER_ENDPOINT: "", KIT_FORM_ID: "", REFERRER: "" };
   }
 
   function isPlaceholderConfig(cfg) {

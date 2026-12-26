@@ -1,129 +1,156 @@
-# MbDD Gate Worker (Kit double opt-in + R2 downloads)
+# MbDD Gate Worker (early access)
 
-Production-ready Cloudflare Worker blueprint for DEC-01 / DEC-04.
+Cloudflare Worker for MbDD early access on the **free** Cloudflare plan:
 
-Public diagnostic page never hosts gated `.xlsx` / `.pdf` files. After a reader confirms Kit double opt-in, this Worker mints a **72-hour HMAC-SHA256 signed** download URL and serves the file from a **private R2 bucket**.
+- Kit Free newsletter (double opt-in) under **Bisonel Ltd**
+- Passwordless sign-in links via **Zoho Mail EU**
+- Sessions, rate limits, and private file chunks in **Cloudflare D1** (not R2)
+- Free `*.workers.dev` URL (no DNS change)
 
-## Endpoints
+Public GitHub Pages only shows subscription and sign-in. The diagnostic wizard, book preview, and sample templates are served from this Worker after a confirmed subscription and signed-in session.
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| `POST` | `/api/subscribe` | Validate payload + UK GDPR consent, create Kit subscriber as `inactive`, add to form (confirmation email), apply lead-scoring tags. Returns check-your-inbox status. **Never returns a download URL.** |
-| `GET` | `/api/download?token=...` | Verify signed token + expiry, stream private R2 object with `Content-Disposition: attachment` and `X-Robots-Tag: noindex, nofollow`. |
-| `POST` | `/api/kit-webhook` | On confirmed subscription, mint the signed download URL for email delivery. |
-| `GET` | `/health` | Liveness check. |
+## Fixed private object keys
+
+| Early-access option | Asset key | Object key (logical) | Notes |
+|---------------------|-----------|----------------------|-------|
+| Book preview | `book-preview` | `early-access/mbdd-book-preview-v4.4.pdf` | Prepared separately from manuscript v4.4. Do not commit the PDF. |
+| Sample templates | `sample-templates` | `early-access/mbdd-sample-templates-v1.1.zip` | ~533 KB ZIP. Do not commit the ZIP. |
+| Diagnostic wizard | (Worker bundle) | served at `GET /api/wizard/*` | Source lives in `src/wizard/diagnostic.client.js`, not D1. |
+
+## Routes
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| `POST` | `/api/subscribe` | none | Kit DOI subscribe (`inactive` then form add). Generic response. |
+| `POST` | `/api/login/request` | none | If active + on form, email Zoho magic link. Generic response. |
+| `GET` | `/login?token=` | none | Confirmation page only. **Does not** consume the token. |
+| `POST` | `/api/login/confirm` | none | Atomically consumes token; creates session; redirects to site hash. |
+| `POST` | `/api/logout` | bearer | Revokes session. |
+| `GET` | `/api/session` | bearer | Re-checks Kit; fail closed if Kit unavailable. |
+| `GET` | `/api/wizard/panel` | bearer | Private wizard HTML fragment. |
+| `GET` | `/api/wizard/app.js` | bearer | Private wizard JavaScript. |
+| `GET` | `/api/download/book-preview` | bearer | Streams D1 chunks. |
+| `GET` | `/api/download/sample-templates` | bearer | Streams D1 chunks. |
+| `GET` | `/health` | none | Liveness. |
+
+Legacy unauthenticated `/api/download?token=` and `/api/kit-webhook` routes return **410** and are not used. Free Kit plan has no Automations dependency.
+
+## Kit double opt-in (required)
+
+Official Kit behaviour: API-created subscribers are **confirmed by default**. To preserve DOI:
+
+1. `POST https://api.kit.com/v4/subscribers` with `"state": "inactive"`
+2. `POST https://api.kit.com/v4/forms/{KIT_FORM_ID}/subscribers`
+
+Form settings in Kit:
+
+- Send confirmation email: **ON**
+- Auto-confirm new subscribers: **OFF**
+- Sender / reply-to identity: **mbdd@bisonel.com** (Bisonel Ltd)
+
+Access checks require:
+
+1. Subscriber `state === active`
+2. Subscriber present on the MbDD form with active status
+
+Unsubscribed (`cancelled`) users lose access; sessions and outstanding login links are revoked on the next check.
+
+## Zoho Mail EU (sign-in email)
+
+- Refresh token: `POST https://accounts.zoho.eu/oauth/v2/token`
+- Send mail: `POST https://mail.zoho.eu/api/accounts/{ZOHO_ACCOUNT_ID}/messages`
+- Scope: `ZohoMail.messages.CREATE` (or `ALL`)
+- `fromAddress` / reply-to: `mbdd@bisonel.com`
 
 ## Exact setup checklist for Fikayo
 
-### 1. Kit form (double opt-in)
+### 1. Kit (Free)
 
-1. In Kit, create (or open) the **weekly MbDD Newsletter** form used for the Diagnostic Report + 3-Template Starter Pack.
-2. Form settings:
-   - **Send confirmation email**: ON
-   - **Auto-confirm new subscribers**: OFF
-3. Copy the numeric **Form ID**.
-4. Put that ID in two places:
-   - Cloudflare Worker secret `KIT_FORM_ID`
-   - Site config `js/kit-config.js` → `KIT_FORM_ID`
+1. Create the weekly MbDD Newsletter form under Bisonel Ltd.
+2. Confirmation email ON, auto-confirm OFF; from/reply `mbdd@bisonel.com`.
+3. Create a Kit **v4** API key (`subscribers:read`, `subscribers:write`).
+4. Note the numeric Form ID.
 
-### 2. Kit API key (v4)
+### 2. Zoho Mail EU
 
-1. Kit → Settings → Developer → create a **V4** API key (`subscribers:write`, tags write).
-2. Store it only as Worker secret `KIT_API_KEY` (never in the GitHub Pages repo).
+1. Create a self-client / OAuth client in Zoho EU.
+2. Authorise with offline access; store the refresh token.
+3. Read `accountId` from `GET https://mail.zoho.eu/api/accounts`.
+4. Confirm `mbdd@bisonel.com` can send.
 
-### 3. Kit tags (lead scoring)
-
-The Worker creates tags by name if missing, then tags the subscriber. Expected names include:
-
-- `mbdd-wizard`
-- Role tier: `Tier1-Exec`, `Tier2-ArchLead`, `Tier3-Practitioner`
-- Mode: `Mode-Default`, `Mode-Design`, `Mode-Mixed`
-- Tax: `CriticalTax`, `ElevatedTax`, `LowTax`
-- Combined examples: `Tier1-Exec-CriticalTax`
-
-You can pre-create these tags in Kit for cleaner reporting.
-
-### 4. Private R2 bucket + object keys
-
-1. Cloudflare dashboard → R2 → create bucket `mbdd-private-assets` (private, no public access).
-2. Upload the gated starter pack object, for example:
-   - Object key: `starter-pack/mbdd-3-template-starter-pack.zip`
-3. Confirm `wrangler.toml` binding:
-   - binding name: `MBDD_PRIVATE_ASSETS`
-   - `bucket_name`: `mbdd-private-assets`
-4. Confirm `[vars].STARTER_PACK_OBJECT_KEY` matches the uploaded key.
-5. Do **not** commit the raw `.xlsx` / `.pdf` / zip contents to the public site repo.
-
-### 5. Worker secrets
-
-From `workers/mbdd-gate/`:
-
-```bash
-npx wrangler secret put KIT_API_KEY
-npx wrangler secret put KIT_FORM_ID
-npx wrangler secret put DOWNLOAD_SIGNING_SECRET
-npx wrangler secret put KIT_WEBHOOK_SECRET
-```
-
-Generate a long random value for `DOWNLOAD_SIGNING_SECRET` (and the webhook secret).
-
-Optional non-secret vars in `wrangler.toml`:
-
-- `STARTER_PACK_OBJECT_KEY`
-- `DOWNLOAD_TTL_SECONDS` (default `259200` = 72 hours)
-- `ALLOWED_ORIGIN` (`https://mbddbook.com`)
-
-### 6. Deploy Worker + custom domain route
+### 3. Cloudflare Worker + D1 (free)
 
 ```bash
 cd workers/mbdd-gate
+npx wrangler d1 create mbdd-gate
+# paste database_id into wrangler.toml
+npx wrangler d1 execute mbdd-gate --file=./schema.sql
+npx wrangler secret put KIT_API_KEY
+npx wrangler secret put KIT_FORM_ID
+npx wrangler secret put TOKEN_PEPPER
+npx wrangler secret put ZOHO_CLIENT_ID
+npx wrangler secret put ZOHO_CLIENT_SECRET
+npx wrangler secret put ZOHO_REFRESH_TOKEN
+npx wrangler secret put ZOHO_ACCOUNT_ID
 npx wrangler deploy
 ```
 
-Then either:
+Use the printed `*.workers.dev` URL. No custom domain required.
 
-- Use the `*.workers.dev` URL temporarily, or
-- Attach a custom route such as `gate.mbddbook.com/*` (uncomment / set `routes` in `wrangler.toml`, add DNS).
+### 4. Upload private binaries to D1
 
-### 7. Wire the public site config
+Keep files outside git. Example:
+
+```bash
+node scripts/upload-asset.mjs \
+  --key book-preview \
+  --file /secure/path/mbdd-book-preview-v4.4.pdf \
+  --object-key early-access/mbdd-book-preview-v4.4.pdf \
+  --filename mbdd-book-preview-v4.4.pdf \
+  --content-type application/pdf
+
+npx wrangler d1 execute mbdd-gate --file=./.upload-asset.sql
+```
+
+Repeat for `sample-templates` with the v1.1 ZIP (~533 KB).
+
+### 5. Wire the public site
 
 Edit `js/kit-config.js`:
 
 ```js
-WORKER_ENDPOINT: "https://gate.mbddbook.com", // or your workers.dev URL
+WORKER_ENDPOINT: "https://mbdd-gate.<your-subdomain>.workers.dev",
 KIT_FORM_ID: "1234567",
 PLACEHOLDER_MODE: false,
 ```
 
-While `PLACEHOLDER_MODE` is `true`, the diagnostic form shows an honest preview confirmation and never calls the Worker.
+CORS allows `https://mbddbook.com`. Sessions use `Authorization: Bearer` stored in `sessionStorage` (no third-party cookies).
 
-### 8. Kit confirmation → signed download email
+### 6. Smoke test
 
-1. Point a Kit Automation / webhook (subscriber becomes active / confirms) to:
+1. Subscribe with a real inbox; receive Kit confirmation; confirm.
+2. Request sign-in; open link; **confirm on the page** (GET alone must not sign you in).
+3. Download book preview and sample templates.
+4. Run the wizard.
+5. Unsubscribe in Kit; refresh; access should fail closed.
+6. Reuse an old login link; expect failure.
+7. Wait 15+ minutes; expired link fails.
 
-   `POST https://gate.mbddbook.com/api/kit-webhook`
+## Local tests
 
-2. Send header `X-Kit-Webhook-Secret: <same as KIT_WEBHOOK_SECRET>`.
+```bash
+cd workers/mbdd-gate
+npm test
+```
 
-3. The Worker responds with `{ download_url, expires_at }` after confirmation.
+Mocks cover unconfirmed, confirmed, unsubscribed, expired and reused login links, Kit outage fail-closed, Zoho EU send, and the three early-access options.
 
-4. Deliver that URL only by email (Kit automation personalisation, Transactional, or your mail flow). The public `/diagnostic/` page must never show it before confirmation.
+## Security notes
 
-### 9. Smoke test
-
-1. Run the diagnostic on https://mbddbook.com/diagnostic/
-2. Submit the gate form with a real inbox you control.
-3. Confirm you receive Kit's confirmation email (not a download yet).
-4. Click confirm → webhook mints URL → email delivers signed link.
-5. Open `/api/download?token=...` within 72 hours → attachment downloads.
-6. Re-test after expiry → expect 403.
-
-## Local notes
-
-This folder is a blueprint. Deploying requires a Cloudflare account with R2 and Workers enabled. The GitHub Pages site remains static; only this Worker holds secrets and private assets.
-
-## Security reminders
-
-- Never commit `KIT_API_KEY`, signing secrets, or gated binary templates to the public repo.
-- `/api/subscribe` must not return download URLs.
-- Download responses must keep `Content-Disposition: attachment` and `X-Robots-Tag: noindex, nofollow`.
+- Store only hashes of login and session tokens (`TOKEN_PEPPER` + SHA-256).
+- Consume login tokens atomically; GET `/login` never consumes.
+- Rate-limit subscribe and login requests.
+- Generic responses for subscribe/login request (do not reveal subscription state).
+- Never log raw tokens, API keys, or Zoho secrets.
+- `Cache-Control: no-store` on authenticated responses.
+- Fail closed when Kit/Zoho/D1 configuration is missing.

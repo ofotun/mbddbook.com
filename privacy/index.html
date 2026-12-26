@@ -167,51 +167,53 @@
 
             <h2>What we collect</h2>
             <p>
-              The Mode and Innovation Tax Diagnostic keeps your answers in
-              browser memory for the session. Those answers are not stored in a
-              site database.
+              Newsletter signup collects work email, first name, and explicit UK
+              GDPR consent. Kit processes the subscription with double opt-in.
+              Sender and reply-to for MbDD mail are mbdd@bisonel.com.
             </p>
             <p>
-              If you choose to unlock the full Diagnostic Report and 3-Template
-              Starter Pack, you provide work email, first name, role, and
-              explicit UK GDPR consent to subscribe to the weekly MbDD
-              Newsletter. Delivery uses Kit double opt-in. Until you confirm
-              your email, no gated download link is shown on this page.
+              Passwordless sign-in uses a one-time email link. We store only
+              hashed login tokens and hashed session tokens in Cloudflare D1,
+              with expiry metadata and rate-limit counters. Sign-in emails are
+              sent through Zoho Mail EU. The browser holds a session bearer
+              token in sessionStorage on mbddbook.com (not a third-party
+              cookie).
+            </p>
+            <p>
+              After sign-in, diagnostic answers stay in browser memory for the
+              session and are not written to a client company database. Early
+              access files (book preview and sample templates) are streamed from
+              private Worker storage after membership checks.
             </p>
             <p>
               This public site does not run advertising analytics trackers.
-              Hosting and email tooling may process technical logs needed to
-              operate the service securely.
+              Cloudflare (Workers and D1), Kit, and Zoho Mail EU may process
+              technical logs needed to operate the service securely.
             </p>
 
             <h2>Why we process data</h2>
             <p>
-              Newsletter and gated pack delivery rely on your consent. You can
-              unsubscribe in one click from any newsletter email. You may also
-              email
+              Newsletter delivery and early access rely on your consent. You can
+              unsubscribe in one click from any newsletter email. Unsubscribing
+              ends early-access rights, including active sessions and unused
+              sign-in links, on the next membership check. You may email
               <a href="mailto:mbdd@bisonel.com">mbdd@bisonel.com</a>
               to exercise access, correction, or erasure rights under UK GDPR.
             </p>
 
             <h2>How long we keep data</h2>
             <p>
-              Newsletter subscription records are kept while you remain
-              subscribed and for a short period afterwards as required for
-              suppression and legal compliance. Signed download links for gated
-              assets expire after 72 hours.
+              Newsletter records are kept while you remain subscribed and for a
+              short period afterwards as required for suppression and legal
+              compliance. Sign-in links expire after 15 minutes and are
+              single-use. Sessions expire after a limited period and can be
+              revoked by signing out or unsubscribing.
             </p>
 
             <h2>Contact</h2>
             <p>
-              Privacy questions:
-              <a href="mailto:mbdd@bisonel.com">mbdd@bisonel.com</a>.
-              Executive advisory and workshops are booked separately via
-              <a
-                href="https://otunfikayo.com/contact/"
-                target="_blank"
-                rel="noopener noreferrer"
-                >otunfikayo.com/contact</a
-              >
+              Privacy questions and MbDD consulting or workshop enquiries:
+              <a href="mailto:mbdd@bisonel.com">mbdd@bisonel.com</a>
               (manual email booking only).
             </p>
           </div>

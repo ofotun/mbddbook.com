@@ -2,24 +2,41 @@ name = "mbdd-gate"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
 
-# Bind a private R2 bucket that holds the gated starter pack object.
-# Create the bucket in the Cloudflare dashboard, then set the binding name below
-# to match (default: MBDD_PRIVATE_ASSETS).
-[[r2_buckets]]
-binding = "MBDD_PRIVATE_ASSETS"
-bucket_name = "mbdd-private-assets"
+# Free *.workers.dev URL only. No custom domain / DNS change required.
 
-# Optional custom domain route once DNS is ready, e.g.:
-# routes = [{ pattern = "gate.mbddbook.com/*", zone_name = "mbddbook.com" }]
+[[d1_databases]]
+binding = "DB"
+database_name = "mbdd-gate"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
-# Secrets (set with wrangler secret put <NAME>):
+# Serve private wizard client source as text from the Worker bundle.
+[[rules]]
+type = "Text"
+globs = ["**/*.client.js"]
+fallthrough = true
+
+# Non-secret defaults. Secrets via `wrangler secret put`.
+[vars]
+ALLOWED_ORIGIN = "https://mbddbook.com"
+SITE_ORIGIN = "https://mbddbook.com"
+FROM_EMAIL = "mbdd@bisonel.com"
+REPLY_TO_EMAIL = "mbdd@bisonel.com"
+LOGIN_TTL_SECONDS = "900"
+SESSION_TTL_SECONDS = "43200"
+RATE_LIMIT_WINDOW_SECONDS = "3600"
+RATE_LIMIT_LOGIN_PER_EMAIL = "5"
+RATE_LIMIT_LOGIN_PER_IP = "20"
+RATE_LIMIT_SUBSCRIBE_PER_IP = "20"
+ASSET_BOOK_PREVIEW = "book-preview"
+ASSET_SAMPLE_TEMPLATES = "sample-templates"
+OBJECT_KEY_BOOK_PREVIEW = "early-access/mbdd-book-preview-v4.4.pdf"
+OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/mbdd-sample-templates-v1.1.zip"
+
+# Secrets (never commit values):
 #   KIT_API_KEY
 #   KIT_FORM_ID
-#   DOWNLOAD_SIGNING_SECRET
-#   KIT_WEBHOOK_SECRET   (optional shared secret for Kit webhook verification)
-#
-# Vars (non-secret):
-[vars]
-STARTER_PACK_OBJECT_KEY = "starter-pack/mbdd-3-template-starter-pack.zip"
-DOWNLOAD_TTL_SECONDS = "259200"
-ALLOWED_ORIGIN = "https://mbddbook.com"
+#   ZOHO_CLIENT_ID
+#   ZOHO_CLIENT_SECRET
+#   ZOHO_REFRESH_TOKEN
+#   ZOHO_ACCOUNT_ID
+#   TOKEN_PEPPER
