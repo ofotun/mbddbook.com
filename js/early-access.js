@@ -1,7 +1,7 @@
 /**
- * Public early-access client for /diagnostic/.
+ * Public subscriber client for /tool/.
  * Handles subscribe, magic-link request, session bearer token, and loading the
- * private wizard + downloads from the Worker after confirmed subscription.
+ * private MbDD Tool + downloads from the Worker after confirmed subscription.
  */
 (function () {
   "use strict";
@@ -14,7 +14,7 @@
       endpoint: String(c.WORKER_ENDPOINT || "").replace(/\/$/, ""),
       formId: c.KIT_FORM_ID || "",
       placeholder: !!c.PLACEHOLDER_MODE,
-      referrer: c.REFERRER || "https://mbddbook.com/diagnostic/",
+      referrer: c.REFERRER || "https://mbddbook.com/tool/",
       sessionKey: c.SESSION_STORAGE_KEY || SESSION_KEY
     };
   }
@@ -119,6 +119,28 @@
           return { ok: res.ok, status: res.status, data: data, res: res };
         });
     });
+  }
+
+  function applyBookPreviewMeta(assets) {
+    var meta = assets && assets["book-preview"];
+    var btn = $("#ea-download-book-preview");
+    var note = $("#ea-book-preview-meta");
+    if (!meta || !meta.label) {
+      if (btn) btn.textContent = "Download Book Preview";
+      if (note) {
+        note.hidden = true;
+        note.textContent = "";
+      }
+      return;
+    }
+    if (btn) btn.textContent = "Download " + meta.label;
+    if (note) {
+      note.hidden = false;
+      note.textContent =
+        meta.label +
+        (meta.filename ? " (" + meta.filename + ")" : "") +
+        ". Each authorised download is recorded with this version.";
+    }
   }
 
   function bindSubscribe() {
@@ -240,9 +262,10 @@
     if (guest) guest.hidden = !!authed;
     if (member) member.hidden = !authed;
     if (emailEl && email) emailEl.textContent = email;
+    if (!authed) applyBookPreviewMeta(null);
   }
 
-  function loadWizard() {
+  function loadTool() {
     var host = $("#ea-wizard-host");
     if (!host || host.getAttribute("data-loaded") === "1") return;
     var c = cfg();
@@ -286,7 +309,7 @@
         invalidateSession(
           err && err.auth
             ? "Your session expired or is no longer eligible. Request a new sign-in link."
-            : "Unable to load the diagnostic wizard. Sign in again, or try later."
+            : "Unable to load the MbDD Tool. Sign in again, or try later."
         );
       });
   }
@@ -303,7 +326,7 @@
       return;
     }
     if (!getSession()) {
-      showStatus(status, "Sign in first to download early-access files.", "error");
+      showStatus(status, "Sign in first to download subscriber files.", "error");
       return;
     }
     fetch(c.endpoint + "/api/download/" + encodeURIComponent(assetKey), {
@@ -324,8 +347,9 @@
         var disposition = res.headers.get("Content-Disposition") || "";
         var match = disposition.match(/filename=\"([^\"]+)\"/);
         var filename = (match && match[1]) || assetKey;
+        var version = res.headers.get("X-MbDD-Asset-Version") || "";
         return res.blob().then(function (blob) {
-          return { blob: blob, filename: filename };
+          return { blob: blob, filename: filename, version: version };
         });
       })
       .then(function (file) {
@@ -337,7 +361,13 @@
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
-        showStatus(status, "Download started.", "success");
+        showStatus(
+          status,
+          file.version
+            ? "Download started (" + file.filename + ")."
+            : "Download started.",
+          "success"
+        );
       })
       .catch(function (err) {
         if (err && err.auth) {
@@ -366,7 +396,8 @@
           return false;
         }
         setAuthedUi(true, out.data.email);
-        loadWizard();
+        applyBookPreviewMeta(out.data.assets || {});
+        loadTool();
         return true;
       })
       .catch(function () {

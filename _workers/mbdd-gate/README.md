@@ -1,77 +1,106 @@
-# MbDD Gate Worker (early access)
+# MbDD Gate Worker
 
-Cloudflare Worker for MbDD early access on the **free** Cloudflare plan:
+Cloudflare Worker for MbDD subscriber access on the **free** Cloudflare plan:
 
 - Kit Free newsletter (double opt-in) under **Bisonel Ltd**
 - Passwordless sign-in links via **Zoho Mail EU**
-- Sessions, rate limits, and private file chunks in **Cloudflare D1** (not R2)
+- Sessions, rate limits, download records, and private file chunks in **Cloudflare D1**
 - Free `*.workers.dev` URL (no DNS change)
 
-Public GitHub Pages only shows subscription and sign-in. The diagnostic wizard, book preview, and sample templates are served from this Worker after a confirmed subscription and signed-in session.
+Public GitHub Pages only shows subscription and sign-in at `/tool/`. The Mode and Innovation Tax Tool (MbDD Tool), Book Preview, and sample templates are served from this Worker after a confirmed subscription and signed-in session.
 
 This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish it. Do not add `.nojekyll` back, or the Worker tree becomes public again.
 
 ## Fixed private object keys
 
-| Early-access option | Asset key | Object key (logical) | Notes |
-|---------------------|-----------|----------------------|-------|
-| Book preview | `book-preview` | `early-access/MbDD - Early Access Book Preview - v1.1.pdf` | 15 pages from book v4.4. Do not commit the PDF. |
-| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.4.zip` | Final starter bundle. Do not commit the ZIP. |
-| Wizard app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Not in git. |
-| Wizard panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Not in git. |
+| Option | Asset key | Object key (logical) | Notes |
+|--------|-----------|----------------------|-------|
+| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.1.pdf` | Version lives in D1 `assets.version` / `display_label` / `filename`. Do not commit the PDF. |
+| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.4.zip` | Do not commit the ZIP. |
+| Tool app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Internal key kept for compatibility. |
+| Tool panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Internal key kept for compatibility. |
 
 ## Routes
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/api/subscribe` | none | Kit DOI subscribe (`inactive` then form add). Generic response. |
-| `POST` | `/api/login/request` | none | If active + on form, email Zoho magic link. Generic response. |
-| `GET` | `/login?token=` | none | Confirmation page only. **Does not** consume the token. |
-| `POST` | `/api/login/confirm` | none | Atomically consumes token; creates session; redirects to site hash. |
+| `POST` | `/api/subscribe` | none | Kit DOI subscribe. Generic response. |
+| `POST` | `/api/login/request` | none | If active + on form, email Zoho magic link. |
+| `GET` | `/login?token=` | none | Confirmation page only. Does **not** consume the token. |
+| `POST` | `/api/login/confirm` | none | Consumes token; creates session; redirects to `/tool/#access_token=...`. |
 | `POST` | `/api/logout` | bearer | Revokes session. |
-| `GET` | `/api/session` | bearer | Re-checks Kit; fail closed if Kit unavailable. |
-| `GET` | `/api/wizard/panel` | bearer | Private wizard HTML from D1. |
-| `GET` | `/api/wizard/app.js` | bearer | Private wizard JavaScript from D1. |
-| `GET` | `/api/download/book-preview` | bearer | Streams D1 chunks. |
-| `GET` | `/api/download/sample-templates` | bearer | Streams D1 chunks. |
+| `GET` | `/api/session` | bearer | Re-checks Kit; returns Book Preview version meta. Fail closed. |
+| `GET` | `/api/wizard/panel` | bearer | Private tool HTML from D1. |
+| `GET` | `/api/wizard/app.js` | bearer | Private tool JavaScript from D1. |
+| `GET` | `/api/download/book-preview` | bearer | Records download, then streams D1 chunks. |
+| `GET` | `/api/download/sample-templates` | bearer | Records download, then streams D1 chunks. |
 | `GET` | `/health` | none | Liveness. |
 
-Legacy unauthenticated `/api/download?token=` and `/api/kit-webhook` routes return **410**. Free Kit plan has no Automations dependency.
+Legacy unauthenticated `/api/download?token=` and `/api/kit-webhook` routes return **410**.
 
-## Kit double opt-in (required)
+## Book Preview versioning (single source of truth)
 
-Official Kit behaviour: API-created subscribers are **confirmed by default**. To preserve DOI:
+Version, public label, download filename, and download records all come from the D1 `assets` row for `book-preview`:
 
-1. `POST https://api.kit.com/v4/subscribers` with `"state": "inactive"`
-2. `POST https://api.kit.com/v4/forms/{KIT_FORM_ID}/subscribers`
+- `version` e.g. `1.1`
+- `display_label` e.g. `MbDD Book Preview v1.1`
+- `filename` e.g. `MbDD Book Preview v1.1.pdf`
 
-Form settings in Kit:
+Do **not** claim a newer version on the site until that file is uploaded with matching `--version`.
 
-- Send confirmation email: **ON**
-- Auto-confirm new subscribers: **OFF**
-- Sender / reply-to identity: **hello@bisonel.com** temporarily (Bisonel Ltd). Display name: **MbDD**. Switch to `mbdd@bisonel.com` when that mailbox receives mail.
+### Update procedure (example: move from v1.1 to v1.2)
 
-Access checks require:
+1. Obtain the new PDF outside git.
+2. Generate SQL (writes under `/tmp/mbdd-d1-uploads/`, never into the repo):
 
-1. Subscriber `state === active` via `GET /v4/subscribers?email_address=...&status=all`
-2. Subscriber found while paginating `GET /v4/forms/{id}/subscribers?status=active&per_page=1000` with `after` cursors
+```bash
+cd _workers/mbdd-gate
+node scripts/upload-asset.mjs \
+  --key book-preview \
+  --file "/secure/path/MbDD Book Preview v1.2.pdf" \
+  --version 1.2
+```
 
-Note: the form subscribers endpoint does **not** support an `email_address` filter. The Worker paginates and stops early when the email is found. Fail closed on Kit errors.
+3. Apply to production D1:
 
-Unsubscribed (`cancelled`) users lose access; sessions and outstanding login links are revoked on the next check.
+```bash
+npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
+```
 
-## Zoho Mail EU (sign-in email)
+4. Optionally set `BOOK_PREVIEW_VERSION = "1.2"` in `wrangler.toml` to match (D1 meta remains authoritative for served files).
+5. Smoke-test: sign in, confirm the download button shows `MbDD Book Preview v1.2`, download once, and verify a `download_events` row with `version = 1.2`.
 
-- Refresh token: `POST https://accounts.zoho.eu/oauth/v2/token`
-- Send mail: `POST https://mail.zoho.eu/api/accounts/{ZOHO_ACCOUNT_ID}/messages`
-- Scope: `ZohoMail.messages.CREATE` (or `ALL`)
-- `fromAddress` / reply-to: Worker vars `FROM_EMAIL` and `REPLY_TO_EMAIL` (temporary default `hello@bisonel.com`)
-- Subject and body keep the **MbDD** display name regardless of mailbox local-part
-- Switch both vars to `mbdd@bisonel.com` when that address receives mail (see root README)
+Each authorised download inserts into `download_events` (email, asset key, version, filename, timestamp) **before** bytes are returned. If recording fails, the Worker returns 503 and does not send the file.
+
+## Existing D1 migration
+
+Non-destructive migration for the already-created `mbdd-gate` database:
+
+```bash
+cd _workers/mbdd-gate
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
+```
+
+If a statement fails because a column already exists, skip that `ALTER TABLE` line and continue with `CREATE TABLE` / `UPDATE`. Existing assets, tokens and sessions are preserved. Chunk SQL stays under the 100,000-byte statement limit (40,000-byte raw chunks).
+
+## Kit double opt-in
+
+1. `POST /v4/subscribers` with `state: "inactive"`
+2. `POST /v4/forms/{KIT_FORM_ID}/subscribers`
+
+Form membership paginates `GET /v4/forms/{id}/subscribers` (`per_page=1000`, cursor). Fail closed on Kit errors.
+
+Kit from/reply: temporary **hello@bisonel.com**, display name **MbDD**.
+
+## Zoho Mail EU
+
+- `FROM_EMAIL` / `REPLY_TO_EMAIL` Worker vars (temporary `hello@bisonel.com`)
+- Subject/body keep the **MbDD** display name
+- Sign-in redirect target: `https://mbddbook.com/tool/`
 
 ## CORS
 
-Only these exact HTTPS origins are allowed:
+Exact HTTPS origins only:
 
 - `https://mbddbook.com`
 - `https://www.mbddbook.com`
@@ -80,27 +109,23 @@ Only these exact HTTPS origins are allowed:
 
 ### 1. Kit (Free)
 
-1. Create the weekly MbDD Newsletter form under Bisonel Ltd.
-2. Confirmation email ON, auto-confirm OFF; from/reply `hello@bisonel.com` for now (display name MbDD). Switch to `mbdd@bisonel.com` later.
-3. Create a Kit **v4** API key (`subscribers:read`, `subscribers:write`).
-4. Note the numeric Form ID.
+1. Weekly MbDD Newsletter form; confirmation ON; auto-confirm OFF; from/reply `hello@bisonel.com` (display name MbDD).
+2. Kit v4 API key; Form ID `10384909` (already stored as Worker secret; public `js/kit-config.js` matches).
 
 ### 2. Zoho Mail EU
 
-1. Create a self-client / OAuth client in Zoho EU.
-2. Authorise with offline access; store the refresh token.
-3. Read `accountId` from `GET https://mail.zoho.eu/api/accounts`.
-4. Confirm `hello@bisonel.com` can send (display name MbDD). When ready, switch `FROM_EMAIL` / `REPLY_TO_EMAIL` to `mbdd@bisonel.com`.
+Confirm `hello@bisonel.com` can send with display name MbDD.
 
-### 3. Cloudflare Worker + D1 (free)
+### 3. Cloudflare Worker + D1
 
 ```bash
 cd _workers/mbdd-gate
-# database_id is already set in wrangler.toml for D1 database mbdd-gate
+# database_id already set for mbdd-gate
 npx wrangler d1 execute mbdd-gate --remote --file=./schema.sql
+# or, for an existing DB with data:
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
 npx wrangler secret put KIT_API_KEY
-npx wrangler secret put KIT_FORM_ID
-npx wrangler secret put TOKEN_PEPPER
+# KIT_FORM_ID and TOKEN_PEPPER already saved
 npx wrangler secret put ZOHO_CLIENT_ID
 npx wrangler secret put ZOHO_CLIENT_SECRET
 npx wrangler secret put ZOHO_REFRESH_TOKEN
@@ -108,39 +133,22 @@ npx wrangler secret put ZOHO_ACCOUNT_ID
 npx wrangler deploy
 ```
 
-Use the printed `*.workers.dev` URL. No custom domain required.
-
-### 4. Upload private binaries and wizard assets to D1
-
-Keep files outside git. The upload script writes SQL under `/tmp/mbdd-d1-uploads/` (never into the repo). Chunk size is 40,000 raw bytes so each SQL statement stays under D1's 100 KB limit.
-
-Book preview example (~1.45 MB):
+### 4. Upload private files
 
 ```bash
 node scripts/upload-asset.mjs \
   --key book-preview \
-  --file "/secure/path/MbDD - Early Access Book Preview - v1.1.pdf" \
-  --filename "MbDD - Early Access Book Preview - v1.1.pdf" \
-  --content-type application/pdf
-
+  --file "/secure/path/MbDD Book Preview v1.1.pdf" \
+  --version 1.1
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
-```
 
-Sample templates v1.4:
-
-```bash
 node scripts/upload-asset.mjs \
   --key sample-templates \
   --file "/secure/path/MbDD - Starter Download Bundle - v1.4.zip" \
   --filename "MbDD - Starter Download Bundle - v1.4.zip" \
   --content-type application/zip
-
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/sample-templates-....sql
-```
 
-Wizard (use your saved private copies; not in this repository):
-
-```bash
 node scripts/upload-asset.mjs --key wizard-panel --file /secure/path/wizard-panel.html
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/wizard-panel-....sql
 
@@ -152,26 +160,20 @@ Always use `--remote` for production D1 uploads.
 
 ### 5. Wire the public site
 
-Edit `js/kit-config.js`:
-
 ```js
 WORKER_ENDPOINT: "https://mbdd-gate.<your-subdomain>.workers.dev",
-KIT_FORM_ID: "1234567",
-PLACEHOLDER_MODE: false,
+KIT_FORM_ID: "10384909",
+PLACEHOLDER_MODE: false, // only after the Worker URL works
 ```
-
-Sessions use `Authorization: Bearer` stored in `sessionStorage` (no third-party cookies).
 
 ### 6. Smoke test
 
 1. Subscribe; confirm Kit email.
-2. Request sign-in; open link; confirm on the page (GET alone must not sign you in).
-3. Download book preview and sample templates.
-4. Run the wizard.
-5. Sign out and confirm the wizard UI clears.
-6. Unsubscribe in Kit; refresh; access should fail closed and the wizard should clear.
-7. Reuse an old login link; expect failure.
-8. Wait 15+ minutes; expired link fails.
+2. Request sign-in; confirm on the page.
+3. Download Book Preview; confirm filename includes the version; confirm a download record exists.
+4. Run the MbDD Tool.
+5. Sign out; confirm the tool UI clears.
+6. Unsubscribe; access fails closed.
 
 ## Local tests
 
@@ -182,11 +184,9 @@ npm test
 
 ## Security notes
 
-- Store only hashes of login and session tokens (`TOKEN_PEPPER` + SHA-256).
+- Store only hashes of login and session tokens.
 - Consume login tokens atomically; GET `/login` never consumes.
 - Rate-limit subscribe and login requests.
-- Generic responses for subscribe/login request.
-- Never log raw tokens, API keys, or Zoho secrets.
-- `Cache-Control: no-store` on authenticated responses.
 - Fail closed when Kit/Zoho/D1 configuration is missing.
-- Wizard questions, scoring, and panel HTML are not in the git tree.
+- Tool questions, scoring, and panel HTML are not in the git tree.
+- Download records are private and required before serving gated files.

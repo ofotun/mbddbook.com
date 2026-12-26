@@ -6,7 +6,8 @@ export function createMemoryDb() {
     sessions: [],
     rate_limits: [],
     assets: [],
-    asset_chunks: []
+    asset_chunks: [],
+    download_events: []
   };
 
   function prepare(sql) {
@@ -37,24 +38,32 @@ export function createMemoryDb() {
 
 function runFirst(sql, args, tables) {
   if (sql.startsWith("SELECT count, window_start FROM rate_limits")) {
-    return tables.rate_limits.find(function (r) {
-      return r.bucket_key === args[0];
-    }) || null;
+    return (
+      tables.rate_limits.find(function (r) {
+        return r.bucket_key === args[0];
+      }) || null
+    );
   }
   if (sql.startsWith("SELECT email, expires_at, consumed_at FROM login_tokens")) {
-    return tables.login_tokens.find(function (r) {
-      return r.token_hash === args[0];
-    }) || null;
+    return (
+      tables.login_tokens.find(function (r) {
+        return r.token_hash === args[0];
+      }) || null
+    );
   }
   if (sql.startsWith("SELECT email, expires_at, revoked_at FROM sessions")) {
-    return tables.sessions.find(function (r) {
-      return r.session_hash === args[0];
-    }) || null;
+    return (
+      tables.sessions.find(function (r) {
+        return r.session_hash === args[0];
+      }) || null
+    );
   }
   if (sql.startsWith("SELECT asset_key, object_key, filename")) {
-    return tables.assets.find(function (r) {
-      return r.asset_key === args[0];
-    }) || null;
+    return (
+      tables.assets.find(function (r) {
+        return r.asset_key === args[0];
+      }) || null
+    );
   }
   return null;
 }
@@ -168,7 +177,9 @@ function runExec(sql, args, tables) {
       content_type: args[3],
       size_bytes: args[4],
       chunk_count: args[5],
-      updated_at: args[6]
+      updated_at: args[6],
+      version: args[7] != null ? args[7] : null,
+      display_label: args[8] != null ? args[8] : null
     });
     changes = 1;
   } else if (sql.startsWith("INSERT INTO asset_chunks")) {
@@ -176,6 +187,17 @@ function runExec(sql, args, tables) {
       asset_key: args[0],
       chunk_index: args[1],
       bytes: args[2]
+    });
+    changes = 1;
+  } else if (sql.startsWith("INSERT INTO download_events")) {
+    tables.download_events.push({
+      id: tables.download_events.length + 1,
+      email: args[0],
+      email_hash: args[1],
+      asset_key: args[2],
+      version: args[3],
+      filename: args[4],
+      downloaded_at: args[5]
     });
     changes = 1;
   }

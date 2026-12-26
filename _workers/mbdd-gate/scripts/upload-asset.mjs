@@ -1,20 +1,26 @@
 #!/usr/bin/env node
 /**
- * Upload a private early-access file into D1 as chunked BLOBs.
+ * Upload a private gated file into D1 as chunked BLOBs.
  *
  * D1 execute SQL statements are limited to 100,000 bytes. This script uses
  * 40,000-byte raw chunks (80,000 hex characters) so each INSERT stays safely
- * under that limit. The book preview is about 1,450,178 bytes (~37 chunks).
+ * under that limit.
  *
- * Generated SQL defaults to a path OUTSIDE the repository:
+ * Book Preview versioning (single source of truth):
+ *   node scripts/upload-asset.mjs \
+ *     --key book-preview \
+ *     --file "/secure/path/MbDD Book Preview v1.2.pdf" \
+ *     --version 1.2
+ *
+ * That sets version, display_label ("MbDD Book Preview v1.2"), download
+ * filename, and object_key together. Update wrangler.toml BOOK_PREVIEW_VERSION
+ * to match when you redeploy vars (optional; D1 meta is authoritative).
+ *
+ * Generated SQL defaults outside the repository:
  *   /tmp/mbdd-d1-uploads/<asset-key>-<timestamp>.sql
  *
- * Production upload (remote D1):
- *   node scripts/upload-asset.mjs --key book-preview --file /secure/path/preview.pdf
+ * Production:
  *   npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/....sql
- *
- * Local/dev D1:
- *   npx wrangler d1 execute mbdd-gate --file=/tmp/mbdd-d1-uploads/....sql
  *
  * Never commit binaries or generated SQL.
  */
@@ -26,8 +32,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   D1_SQL_CHUNK_BYTES,
+  DEFAULT_BOOK_PREVIEW_VERSION,
+  DEFAULT_DISPLAY_LABELS,
   DEFAULT_FILENAMES,
-  DEFAULT_OBJECT_KEYS
+  DEFAULT_OBJECT_KEYS,
+  bookPreviewFilename,
+  bookPreviewLabel,
+  bookPreviewObjectKey
 } from "../src/assets.js";
 
 const args = parseArgs(process.argv.slice(2));
@@ -42,7 +53,7 @@ if (!args.key || !args.file) {
   console.error(
     "Required: --key " +
       allowedKeys.join("|") +
-      " --file /path/to/bin [--object-key ...] [--filename ...] [--content-type ...] [--out /abs/path.sql] [--chunk-bytes 40000]"
+      " --file /path/to/bin [--version 1.1] [--object-key ...] [--filename ...] [--display-label ...] [--content-type ...] [--out /abs/path.sql] [--chunk-bytes 40000]"
   );
   process.exit(1);
 }
@@ -63,18 +74,34 @@ if (!Number.isFinite(chunkSize) || chunkSize < 1000) {
 }
 
 const chunkCount = Math.max(1, Math.ceil(bytes.length / chunkSize));
-const objectKey = args["object-key"] || DEFAULT_OBJECT_KEYS[args.key];
-const filename = args.filename || DEFAULT_FILENAMES[args.key] || basename(args.file);
+const version =
+  args.version ||
+  (args.key === "book-preview" ? DEFAULT_BOOK_PREVIEW_VERSION : null);
+
+let objectKey = args["object-key"];
+let filename = args.filename;
+let displayLabel = args["display-label"];
+
+if (args.key === "book-preview") {
+  const ver = version || DEFAULT_BOOK_PREVIEW_VERSION;
+  displayLabel = displayLabel || bookPreviewLabel(ver);
+  filename = filename || bookPreviewFilename(ver);
+  objectKey = objectKey || bookPreviewObjectKey(ver);
+} else {
+  objectKey = objectKey || DEFAULT_OBJECT_KEYS[args.key];
+  filename = filename || DEFAULT_FILENAMES[args.key] || basename(args.file);
+  displayLabel = displayLabel || DEFAULT_DISPLAY_LABELS[args.key] || filename;
+}
+
 const contentType =
-  args["content-type"] ||
-  guessContentType(args.key, filename);
+  args["content-type"] || guessContentType(args.key, filename);
 const now = Math.floor(Date.now() / 1000);
 
 const lines = [];
 lines.push(`DELETE FROM asset_chunks WHERE asset_key = '${esc(args.key)}';`);
 lines.push(`DELETE FROM assets WHERE asset_key = '${esc(args.key)}';`);
 lines.push(
-  `INSERT INTO assets (asset_key, object_key, filename, content_type, size_bytes, chunk_count, updated_at) VALUES ('${esc(args.key)}', '${esc(objectKey)}', '${esc(filename)}', '${esc(contentType)}', ${bytes.length}, ${chunkCount}, ${now});`
+  `INSERT INTO assets (asset_key, object_key, filename, content_type, size_bytes, chunk_count, updated_at, version, display_label) VALUES ('${esc(args.key)}', '${esc(objectKey)}', '${esc(filename)}', '${esc(contentType)}', ${bytes.length}, ${chunkCount}, ${now}, ${sqlText(version)}, '${esc(displayLabel)}');`
 );
 
 let maxStatement = 0;
@@ -100,9 +127,7 @@ for (let i = 0; i < chunkCount; i++) {
 
 const outDir = join(tmpdir(), "mbdd-d1-uploads");
 mkdirSync(outDir, { recursive: true });
-const out =
-  args.out ||
-  join(outDir, args.key + "-" + now + ".sql");
+const out = args.out || join(outDir, args.key + "-" + now + ".sql");
 
 if (isInsideRepo(out)) {
   console.error(
@@ -118,6 +143,7 @@ console.log(
   [
     `Wrote ${out}`,
     `bytes=${bytes.length} chunks=${chunkCount} chunk_bytes=${chunkSize} max_sql_bytes=${maxStatement}`,
+    `version=${version || "(none)"} label=${displayLabel} filename=${filename}`,
     "Apply to production D1:",
     `  npx wrangler d1 execute mbdd-gate --remote --file=${out}`,
     "Apply to local D1:",
@@ -139,6 +165,11 @@ function guessContentType(key, name) {
 
 function esc(value) {
   return String(value).replace(/'/g, "''");
+}
+
+function sqlText(value) {
+  if (value == null || value === "") return "NULL";
+  return "'" + esc(value) + "'";
 }
 
 function isInsideRepo(filePath) {

@@ -1,14 +1,16 @@
 /**
- * MbDD early-access gate Worker
+ * MbDD gate Worker
  * Kit Free DOI + Zoho Mail EU magic links + D1 sessions/files.
- * Wizard panel/app and gated binaries are loaded only from private D1.
+ * Mode & Innovation Tax Tool panel/app and gated binaries load from private D1.
  * Legacy 72-hour unauthenticated download routes are removed.
  */
 
 import {
   ASSET_KEYS,
+  getAssetMeta,
   readAssetBytes,
   readAssetText,
+  recordDownloadEvent,
   resolveDownloadAssetKey
 } from "./assets.js";
 import {
@@ -32,7 +34,7 @@ import { sendSignInEmail } from "./zoho.js";
 const GENERIC_SUBSCRIBE =
   "If that address can be subscribed, you will receive a Kit confirmation email shortly. Confirm the email before requesting sign-in.";
 const GENERIC_LOGIN =
-  "If that address is eligible for early access, a sign-in link has been sent. The link expires in 15 minutes and is single-use.";
+  "If that address is eligible, a sign-in link has been sent. The link expires in 15 minutes and is single-use.";
 
 export default {
   async fetch(request, env, ctx) {
@@ -106,7 +108,7 @@ async function route(request, env, ctx, url) {
     return json(
       {
         error:
-          "This route is disabled. Early-access downloads require a confirmed newsletter subscription and an active signed-in session."
+          "This route is disabled. Downloads require a confirmed newsletter subscription and an active signed-in session."
       },
       410
     );
@@ -292,10 +294,10 @@ async function handleLoginConfirm(request, env) {
   if (!consumed.ok) {
     const message =
       consumed.reason === "expired_token"
-        ? "This sign-in link has expired. Request a new one from the diagnostic page."
+        ? "This sign-in link has expired. Request a new one from the MbDD Tool page."
         : consumed.reason === "reused_token"
-          ? "This sign-in link has already been used. Request a new one from the diagnostic page."
-          : "This sign-in link is not valid. Request a new one from the diagnostic page.";
+          ? "This sign-in link has already been used. Request a new one from the MbDD Tool page."
+          : "This sign-in link is not valid. Request a new one from the MbDD Tool page.";
     if (format === "redirect") {
       return html(
         renderLoginPage({
@@ -332,7 +334,7 @@ async function handleLoginConfirm(request, env) {
   if (format === "redirect") {
     const dest =
       site.replace(/\/$/, "") +
-      "/diagnostic/#access_token=" +
+      "/tool/#access_token=" +
       encodeURIComponent(session.sessionToken);
     return html(
       `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signed in</title></head><body><p>Signed in. Continuing to MbDD...</p><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
@@ -367,10 +369,36 @@ async function handleSession(request, env) {
   if (!auth.ok) {
     return json({ authenticated: false, error: auth.reason }, auth.status);
   }
+
+  const assets = {};
+  const book = await getAssetMeta(
+    env.DB,
+    env.ASSET_BOOK_PREVIEW || ASSET_KEYS.BOOK_PREVIEW
+  );
+  if (book) {
+    assets["book-preview"] = {
+      version: book.version,
+      label: book.display_label,
+      filename: book.filename
+    };
+  }
+  const samples = await getAssetMeta(
+    env.DB,
+    env.ASSET_SAMPLE_TEMPLATES || ASSET_KEYS.SAMPLE_TEMPLATES
+  );
+  if (samples) {
+    assets["sample-templates"] = {
+      version: samples.version,
+      label: samples.display_label,
+      filename: samples.filename
+    };
+  }
+
   return json({
     authenticated: true,
     email: auth.email,
-    checked_at: nowSeconds()
+    checked_at: nowSeconds(),
+    assets: assets
   });
 }
 
@@ -390,7 +418,7 @@ async function handleWizardJs(request, env) {
     return json(
       {
         error:
-          "Wizard application is not uploaded yet. Load the wizard-app asset into D1."
+          "The MbDD Tool application is not uploaded yet. Load the wizard-app asset into D1."
       },
       404
     );
@@ -421,7 +449,7 @@ async function handleWizardPanel(request, env) {
     return json(
       {
         error:
-          "Wizard panel is not uploaded yet. Load the wizard-panel asset into D1."
+          "The MbDD Tool panel is not uploaded yet. Load the wizard-panel asset into D1."
       },
       404
     );
@@ -449,13 +477,38 @@ async function handleDownload(request, env, path) {
     return json(
       {
         error:
-          "This early-access file is not uploaded yet. Ask the publisher to load it into D1."
+          "This file is not uploaded yet. Ask the publisher to load it into D1."
       },
       404
     );
   }
 
   const filename = asset.meta.filename || assetKey;
+  const version =
+    asset.meta.version ||
+    (assetKey === ASSET_KEYS.BOOK_PREVIEW ? "1.1" : "unknown");
+
+  try {
+    await recordDownloadEvent(env.DB, env, {
+      email: auth.email,
+      asset_key: assetKey,
+      version: version,
+      filename: filename
+    });
+  } catch (err) {
+    console.error(
+      "download record failed",
+      err && err.code ? err.code : "error"
+    );
+    return json(
+      {
+        error:
+          "Unable to record this download right now. The file was not sent. Please try again shortly."
+      },
+      503
+    );
+  }
+
   return new Response(asset.bytes, {
     status: 200,
     headers: {
@@ -463,7 +516,9 @@ async function handleDownload(request, env, path) {
       "Content-Disposition":
         'attachment; filename="' + String(filename).replace(/"/g, "") + '"',
       "Cache-Control": "no-store",
-      "X-Robots-Tag": "noindex, nofollow"
+      "X-Robots-Tag": "noindex, nofollow",
+      "X-MbDD-Asset-Version": String(version),
+      "X-MbDD-Asset-Label": String(asset.meta.display_label || filename)
     }
   });
 }

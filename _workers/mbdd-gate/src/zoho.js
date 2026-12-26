@@ -75,7 +75,7 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   const replyTo = env.REPLY_TO_EMAIL || from;
 
   const content = [
-    "<p>Your MbDD early-access sign-in link is ready.</p>",
+    "<p>Your MbDD Tool sign-in link is ready.</p>",
     "<p>This link is single-use and expires in 15 minutes. Open it, then confirm sign-in on the page (email scanners cannot complete sign-in by fetching the link alone).</p>",
     '<p><a href="' + escapeHtml(signInUrl) + '">Confirm sign-in</a></p>',
     "<p>If you did not request this, you can ignore this email.</p>",

@@ -4,7 +4,7 @@ Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo O
 
 Contact (temporary): **hello@bisonel.com**. Intended long-term MbDD address: `mbdd@bisonel.com` (not receiving mail yet). Company number `14557664`. ICO registration `ZC271129`.
 
-Status shown on the site: **First edition, in final proof review, launching soon**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and launch pricing on the home page.
+Status shown on the site: **First edition, ready from 1 February 2027**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and launch pricing on the home page.
 
 ## Preview locally
 
@@ -42,15 +42,16 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | Path | Purpose |
 |------|---------|
 | `index.html` | Book overview (`/`) |
-| `diagnostic/index.html` | Early access: subscribe + sign-in (`/diagnostic/`) |
+| `tool/index.html` | Mode and Innovation Tax Tool: subscribe + sign-in (`/tool/`) |
+| `diagnostic/index.html` | Static redirect to `/tool/` (preserves query and hash) |
 | `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
 | `contact/index.html` | Get notified placeholder (`/contact/`) |
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
-| `js/kit-config.js` | Worker endpoint placeholders (`PLACEHOLDER_MODE`) |
+| `js/kit-config.js` | Worker endpoint placeholders (`PLACEHOLDER_MODE`; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |
 | `js/early-access.js` | Public subscribe / sign-in / download client |
-| `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private wizard/files). Not published by Pages. |
+| `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private tool/files). Not published by Pages. |
 | `_config.yml` | Jekyll config; excludes `_workers/` |
 | `404.html` | Custom not-found page |
 | `sitemap.xml` / `robots.txt` | Sitemap and crawler rules |
@@ -62,7 +63,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `assets/og-cover.png` | Legacy Open Graph image |
 | `assets/mbdd-mark.png` | Brand mark |
 
-No build step required for the site. No analytics or trackers. Wizard questions, scoring, panel HTML, book preview PDF, and sample template ZIP binaries are **not** in the public tree; see `_workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live and upload steps (use `--remote` for production D1).
+No build step required for the site. No analytics or trackers. Mode and Innovation Tax Tool questions, scoring, panel HTML, Book Preview PDF, and sample template ZIP binaries are **not** in the public tree; see `_workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live, Book Preview version updates, and migration steps (use `--remote` for production D1).
 
 ## Switching the MbDD contact email
 

@@ -9,10 +9,14 @@ import { fileURLToPath } from "node:url";
 
 import {
   D1_SQL_CHUNK_BYTES,
+  DEFAULT_BOOK_PREVIEW_VERSION,
   DEFAULT_FILENAMES,
   DEFAULT_OBJECT_KEYS,
+  bookPreviewFilename,
+  bookPreviewLabel,
   putAssetChunks,
   readAssetBytes,
+  recordDownloadEvent,
   resolveDownloadAssetKey,
   resolveAssetKey
 } from "../src/assets.js";
@@ -100,7 +104,7 @@ test("subscribe creates inactive subscriber then adds to form (DOI)", async func
     envBase(),
     "leader@example.com",
     "Ada",
-    "https://mbddbook.com/diagnostic/"
+    "https://mbddbook.com/tool/"
   );
   assert.equal(calls.length, 2);
 });
@@ -313,7 +317,7 @@ test("protected session fails closed when Kit unavailable", async function () {
   assert.equal(auth.status, 503);
 });
 
-test("book preview and sample templates stream from D1; wizard keys are not downloads", async function () {
+test("book preview and sample templates stream from D1; tool keys are not downloads", async function () {
   const db = createMemoryDb();
   const env = envBase();
   const keys = ["book-preview", "sample-templates"];
@@ -321,25 +325,72 @@ test("book preview and sample templates stream from D1; wizard keys are not down
     const resolved = resolveDownloadAssetKey(env, key);
     assert.ok(resolved);
     const payload = new TextEncoder().encode("fake-bytes-for-" + key);
-    await putAssetChunks(
-      db,
-      {
-        asset_key: resolved,
-        object_key: "early-access/" + key,
-        filename: key + ".bin",
-        content_type: "application/octet-stream"
-      },
-      payload,
-      D1_SQL_CHUNK_BYTES
-    );
+    const meta =
+      key === "book-preview"
+        ? {
+            asset_key: resolved,
+            version: "1.1",
+            content_type: "application/pdf"
+          }
+        : {
+            asset_key: resolved,
+            object_key: "early-access/" + key,
+            filename: key + ".bin",
+            content_type: "application/octet-stream"
+          };
+    await putAssetChunks(db, meta, payload, D1_SQL_CHUNK_BYTES);
     const read = await readAssetBytes(db, resolved);
     assert.ok(read);
     assert.equal(new TextDecoder().decode(read.bytes), "fake-bytes-for-" + key);
+    if (key === "book-preview") {
+      assert.equal(read.meta.version, "1.1");
+      assert.equal(read.meta.display_label, bookPreviewLabel("1.1"));
+      assert.equal(read.meta.filename, bookPreviewFilename("1.1"));
+    }
   }
 
   assert.equal(resolveDownloadAssetKey(env, "wizard-app"), null);
   assert.equal(resolveAssetKey(env, "wizard-app"), "wizard-app");
   assert.equal(resolveAssetKey(env, "wizard-panel"), "wizard-panel");
+});
+
+test("authorised downloads are recorded with exact version before serving", async function () {
+  const db = createMemoryDb();
+  const env = envBase();
+  await recordDownloadEvent(db, env, {
+    email: "reader@example.com",
+    asset_key: "book-preview",
+    version: "1.1",
+    filename: bookPreviewFilename("1.1")
+  });
+  assert.equal(db._tables.download_events.length, 1);
+  assert.equal(db._tables.download_events[0].version, "1.1");
+  assert.equal(
+    db._tables.download_events[0].filename,
+    "MbDD Book Preview v1.1.pdf"
+  );
+  await recordDownloadEvent(db, env, {
+    email: "reader@example.com",
+    asset_key: "book-preview",
+    version: "1.2",
+    filename: bookPreviewFilename("1.2")
+  });
+  assert.equal(db._tables.download_events.length, 2);
+  assert.equal(db._tables.download_events[1].version, "1.2");
+});
+
+test("download recording fails closed when fields are incomplete", async function () {
+  const db = createMemoryDb();
+  const env = envBase();
+  await assert.rejects(async function () {
+    await recordDownloadEvent(db, env, {
+      email: "reader@example.com",
+      asset_key: "book-preview",
+      version: "",
+      filename: "x.pdf"
+    });
+  });
+  assert.equal(db._tables.download_events.length, 0);
 });
 
 test("upload-asset.mjs keeps each SQL statement under 100KB and writes outside repo", function () {
@@ -472,22 +523,21 @@ test("D1_SQL_CHUNK_BYTES stays within SQL limit when hex-encoded", function () {
   assert.ok(D1_SQL_CHUNK_BYTES * 2 + overhead < 100000);
 });
 
-test("launch asset object keys use preview v1.1 and templates v1.4", function () {
-  assert.equal(
-    DEFAULT_FILENAMES["book-preview"],
-    "MbDD - Early Access Book Preview - v1.1.pdf"
-  );
+test("launch asset object keys use Book Preview v1.1 and templates v1.4", function () {
+  assert.equal(DEFAULT_BOOK_PREVIEW_VERSION, "1.1");
+  assert.equal(DEFAULT_FILENAMES["book-preview"], "MbDD Book Preview v1.1.pdf");
   assert.equal(
     DEFAULT_FILENAMES["sample-templates"],
     "MbDD - Starter Download Bundle - v1.4.zip"
   );
-  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /v1\.1\.pdf$/);
+  assert.equal(bookPreviewLabel("1.2"), "MbDD Book Preview v1.2");
+  assert.equal(bookPreviewFilename("1.2"), "MbDD Book Preview v1.2.pdf");
+  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /MbDD Book Preview v1\.1\.pdf$/);
   assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.4\.zip$/);
-  assert.equal(DEFAULT_OBJECT_KEYS["book-preview"].includes("v1.0"), false);
-  assert.equal(DEFAULT_OBJECT_KEYS["sample-templates"].includes("v1.3"), false);
+  assert.equal(/Early Access/i.test(DEFAULT_FILENAMES["book-preview"]), false);
 });
 
-test("public early-access client clears wizard on logout and invalid session", function () {
+test("public tool client clears tool UI on logout and invalid session", function () {
   const client = readFileSync(
     fileURLToPath(new URL("../../../js/early-access.js", import.meta.url)),
     "utf8"
@@ -497,5 +547,27 @@ test("public early-access client clears wizard on logout and invalid session", f
   assert.match(client, /clearWizard\(\)/);
   assert.match(client, /ea-logout[\s\S]*clearWizard\(\)/);
   assert.match(client, /invalidateSession\(/);
+  assert.match(client, /mbddbook\.com\/tool\//);
   assert.equal(client.includes("wizard/diagnostic"), false);
+});
+
+test("public site redirects /diagnostic/ to /tool/", function () {
+  const redirect = readFileSync(
+    fileURLToPath(new URL("../../../diagnostic/index.html", import.meta.url)),
+    "utf8"
+  );
+  assert.match(redirect, /url=\.\.\/tool\//);
+  assert.match(redirect, /location\.replace/);
+  assert.match(redirect, /location\.search/);
+  assert.match(redirect, /location\.hash/);
+});
+
+test("kit-config keeps PLACEHOLDER_MODE true with Kit form id set", function () {
+  const config = readFileSync(
+    fileURLToPath(new URL("../../../js/kit-config.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(config, /KIT_FORM_ID:\s*"10384909"/);
+  assert.match(config, /PLACEHOLDER_MODE:\s*true/);
+  assert.match(config, /mbddbook\.com\/tool\//);
 });

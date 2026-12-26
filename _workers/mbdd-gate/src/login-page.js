@@ -30,7 +30,7 @@ export function renderLoginPage(opts) {
       <input type="hidden" name="format" value="redirect" />
       <button type="submit">Confirm sign-in and continue</button>
     </form>
-    <p><a href="${escapeAttr(site)}/diagnostic/">Return to MbDD diagnostic</a></p>
+    <p><a href="${escapeAttr(site)}/tool/">Return to the MbDD Tool</a></p>
   </main>
 </body>
 </html>`;
