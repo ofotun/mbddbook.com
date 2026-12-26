@@ -2,6 +2,9 @@
 -- For an existing database, apply migrations in order:
 --   migrations/001_asset_version_and_downloads.sql
 --   migrations/002_safe_asset_replacement.sql
+--   migrations/003_login_token_purpose.sql
+--   migrations/004_membership_grants.sql
+--   migrations/005_grants_no_plaintext_email.sql
 
 CREATE TABLE IF NOT EXISTS login_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -9,7 +12,10 @@ CREATE TABLE IF NOT EXISTS login_tokens (
   email_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   consumed_at INTEGER,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  first_name TEXT,
+  purpose TEXT,
+  referrer TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_login_tokens_email_hash ON login_tokens(email_hash);
@@ -21,8 +27,23 @@ CREATE TABLE IF NOT EXISTS sessions (
   email_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
-  revoked_at INTEGER
+  revoked_at INTEGER,
+  kit_subscriber_id INTEGER
 );
+
+-- Plaintext email is not retained on grants (hash + Kit id + form + time only).
+-- The empty `email` column remains for databases created via migration 004;
+-- new writes always store ''.
+CREATE TABLE IF NOT EXISTS membership_grants (
+  email_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL DEFAULT '',
+  kit_subscriber_id INTEGER NOT NULL,
+  form_id TEXT NOT NULL,
+  granted_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_membership_grants_subscriber
+  ON membership_grants(kit_subscriber_id);
 
 CREATE INDEX IF NOT EXISTS idx_sessions_email_hash ON sessions(email_hash);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);

@@ -25,6 +25,8 @@ FROM_EMAIL = "hello@bisonel.com"
 REPLY_TO_EMAIL = "mbdd@bisonel.com"
 LOGIN_TTL_SECONDS = "900"
 SESSION_TTL_SECONDS = "43200"
+# Fresh membership_grants cover Kit form-list lag; after this, form membership is re-checked.
+GRANT_GRACE_SECONDS = "600"
 RATE_LIMIT_WINDOW_SECONDS = "3600"
 RATE_LIMIT_LOGIN_PER_EMAIL = "5"
 RATE_LIMIT_LOGIN_PER_IP = "20"

@@ -4,6 +4,7 @@ export function createMemoryDb() {
   const tables = {
     login_tokens: [],
     sessions: [],
+    membership_grants: [],
     rate_limits: [],
     assets: [],
     asset_chunks: [],
@@ -47,17 +48,44 @@ function runFirst(sql, args, tables) {
       }) || null
     );
   }
-  if (sql.startsWith("SELECT email, expires_at, consumed_at FROM login_tokens")) {
+  if (
+    sql.startsWith("SELECT email, expires_at, consumed_at FROM login_tokens") ||
+    sql.startsWith(
+      "SELECT email, expires_at, consumed_at, first_name, purpose FROM login_tokens"
+    ) ||
+    sql.startsWith(
+      "SELECT email, expires_at, consumed_at, first_name, purpose, referrer FROM login_tokens"
+    )
+  ) {
     return (
       tables.login_tokens.find(function (r) {
         return r.token_hash === args[0];
       }) || null
     );
   }
-  if (sql.startsWith("SELECT email, expires_at, revoked_at FROM sessions")) {
+  if (
+    sql.startsWith("SELECT email, expires_at, revoked_at FROM sessions") ||
+    sql.startsWith(
+      "SELECT email, expires_at, revoked_at, kit_subscriber_id FROM sessions"
+    )
+  ) {
     return (
       tables.sessions.find(function (r) {
         return r.session_hash === args[0];
+      }) || null
+    );
+  }
+  if (
+    sql.startsWith(
+      "SELECT kit_subscriber_id, form_id, granted_at FROM membership_grants"
+    ) ||
+    sql.startsWith(
+      "SELECT email, kit_subscriber_id, form_id, granted_at FROM membership_grants"
+    )
+  ) {
+    return (
+      tables.membership_grants.find(function (r) {
+        return r.email_hash === args[0];
       }) || null
     );
   }
@@ -139,7 +167,10 @@ function runExec(sql, args, tables) {
       email_hash: args[2],
       expires_at: args[3],
       consumed_at: args[4],
-      created_at: args[5]
+      created_at: args[5],
+      first_name: args.length > 6 ? args[6] : null,
+      purpose: args.length > 7 ? args[7] : "signin",
+      referrer: args.length > 8 ? args[8] : null
     });
     changes = 1;
   } else if (sql.startsWith("UPDATE login_tokens SET consumed_at = ? WHERE token_hash")) {
@@ -168,9 +199,42 @@ function runExec(sql, args, tables) {
       email_hash: args[2],
       expires_at: args[3],
       created_at: args[4],
-      revoked_at: args[5]
+      revoked_at: args[5],
+      kit_subscriber_id: args.length > 6 ? args[6] : null
     });
     changes = 1;
+  } else if (sql.startsWith("INSERT INTO membership_grants")) {
+    const existing = tables.membership_grants.find(function (r) {
+      return r.email_hash === args[0];
+    });
+    if (existing) {
+      existing.email = args[1];
+      existing.kit_subscriber_id = args[2];
+      existing.form_id = args[3];
+      existing.granted_at = args[4];
+    } else {
+      tables.membership_grants.push({
+        email_hash: args[0],
+        email: args[1],
+        kit_subscriber_id: args[2],
+        form_id: args[3],
+        granted_at: args[4]
+      });
+    }
+    changes = 1;
+  } else if (sql.startsWith("UPDATE membership_grants SET email = ''")) {
+    tables.membership_grants.forEach(function (r) {
+      if (r.email) {
+        r.email = "";
+        changes += 1;
+      }
+    });
+  } else if (sql.startsWith("DELETE FROM membership_grants")) {
+    const before = tables.membership_grants.length;
+    tables.membership_grants = tables.membership_grants.filter(function (r) {
+      return r.email_hash !== args[0];
+    });
+    changes = before - tables.membership_grants.length;
   } else if (sql.startsWith("UPDATE sessions SET revoked_at = ? WHERE email_hash")) {
     tables.sessions.forEach(function (r) {
       if (r.email_hash === args[1] && r.revoked_at == null) {

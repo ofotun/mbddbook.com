@@ -42,7 +42,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | Path | Purpose |
 |------|---------|
 | `index.html` | Book overview (`/`) |
-| `tool/index.html` | Mode and Innovation Tax Tool: subscribe + sign-in (`/tool/`) |
+| `tool/index.html` | Mode and Innovation Tax Tool: one-step access form (`/tool/`) |
 | `diagnostic/index.html` | Static redirect to `/tool/` (preserves query and hash) |
 | `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
@@ -50,8 +50,8 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
 | `js/kit-config.js` | Live Worker endpoint (`PLACEHOLDER_MODE` false; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |
-| `js/tool-access.js` | Public subscribe / sign-in / download client |
-| `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private tool/files). Not published by Pages. |
+| `js/tool-access.js` | Public one-step access / download client |
+| `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit subscription after verified link, Zoho magic links, private tool/files). Not published by Pages. |
 | `_config.yml` | Jekyll config; excludes `_workers/` |
 | `404.html` | Custom not-found page |
 | `sitemap.xml` / `robots.txt` | Sitemap and crawler rules |
@@ -70,9 +70,9 @@ No build step required for the site. No analytics or trackers. Mode and Innovati
 Current state:
 
 - **Public contact** (site, JSON-LD, mailto, privacy, Kit reply, Worker `REPLY_TO_EMAIL`): `mbdd@bisonel.com`
-- **Technical sign-in From** (Worker `FROM_EMAIL`): `hello@bisonel.com`
-- Sign-in email footer shows the **public contact** (`REPLY_TO_EMAIL`), not the technical From address
-- Newsletter and sign-in display name stays **MbDD**
+- **Technical access-link From** (Worker `FROM_EMAIL`): `hello@bisonel.com`
+- Access email footer shows the **public contact** (`REPLY_TO_EMAIL`), not the technical From address
+- Newsletter and access display name stays **MbDD**
 
 `mbdd@bisonel.com` is set up as a Zoho alias of `hello@bisonel.com`. Keep `FROM_EMAIL` easy to change if delivery later moves (for example to a bisonel.net mailbox) without rewriting public contact copy.
 
