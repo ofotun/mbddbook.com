@@ -1,0 +1,7 @@
+.upload-asset.sql
+.node-upload-*.sql
+.wrangler/
+dist/
+*.sql
+!schema.sql
+!migrations/*.sql

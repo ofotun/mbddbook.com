@@ -1,6 +1,8 @@
 (function () {
   "use strict";
 
+  applySiteContact();
+
   var header = document.querySelector(".site-header");
   var toggle = document.querySelector(".nav-toggle");
   var navList = document.querySelector(".nav-list");
@@ -13,21 +15,141 @@
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
+  function closeMobileNav() {
+    if (!toggle || !navList) return;
+    navList.classList.remove("is-open");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", "Open menu");
+  }
+
+  function isSubmenuOpen(item) {
+    return Boolean(item && item.classList.contains("is-open"));
+  }
+
+  function setSubmenuOpen(item, open) {
+    if (!item) return;
+    var btn = item.querySelector(".nav-submenu-toggle");
+    item.classList.toggle("is-open", open);
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function closeAllSubmenus() {
+    document.querySelectorAll(".nav-item--has-submenu").forEach(function (item) {
+      setSubmenuOpen(item, false);
+    });
+  }
+
   if (toggle && navList) {
     toggle.addEventListener("click", function () {
       var open = navList.classList.toggle("is-open");
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
       toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      if (!open) closeAllSubmenus();
     });
 
     navList.querySelectorAll("a").forEach(function (link) {
       link.addEventListener("click", function () {
-        navList.classList.remove("is-open");
-        toggle.setAttribute("aria-expanded", "false");
-        toggle.setAttribute("aria-label", "Open menu");
+        closeAllSubmenus();
+        closeMobileNav();
       });
     });
   }
+
+  function desktopHoverMenus() {
+    return window.matchMedia("(min-width: 52.01rem)").matches;
+  }
+
+  document.querySelectorAll(".nav-item--has-submenu").forEach(function (item) {
+    var btn = item.querySelector(".nav-submenu-toggle");
+    if (!btn) return;
+
+    btn.addEventListener("click", function (event) {
+      event.preventDefault();
+      /* Desktop mouse click while hover already opened the menu: keep it open.
+         Keyboard activation uses detail === 0 and can still toggle closed. */
+      if (desktopHoverMenus() && isSubmenuOpen(item) && event.detail > 0) {
+        return;
+      }
+      var willOpen = !isSubmenuOpen(item);
+      document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
+        if (other !== item) setSubmenuOpen(other, false);
+      });
+      setSubmenuOpen(item, willOpen);
+    });
+
+    item.addEventListener("mouseenter", function () {
+      if (!desktopHoverMenus()) return;
+      document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
+        if (other !== item) setSubmenuOpen(other, false);
+      });
+      setSubmenuOpen(item, true);
+    });
+
+    item.addEventListener("mouseleave", function () {
+      if (!desktopHoverMenus()) return;
+      setSubmenuOpen(item, false);
+    });
+
+    item.addEventListener("focusout", function () {
+      requestAnimationFrame(function () {
+        if (!item.contains(document.activeElement)) {
+          setSubmenuOpen(item, false);
+        }
+      });
+    });
+
+    btn.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        if (!isSubmenuOpen(item)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setSubmenuOpen(item, false);
+        btn.focus();
+      }
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
+          if (other !== item) setSubmenuOpen(other, false);
+        });
+        setSubmenuOpen(item, true);
+        var first = item.querySelector(".nav-submenu a");
+        if (first) first.focus();
+      }
+    });
+
+    item.querySelectorAll(".nav-submenu a").forEach(function (link) {
+      link.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setSubmenuOpen(item, false);
+          btn.focus();
+        }
+      });
+    });
+  });
+
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".nav-item--has-submenu")) return;
+    closeAllSubmenus();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    var openItem = document.querySelector(".nav-item--has-submenu.is-open");
+    if (openItem) {
+      var openBtn = openItem.querySelector(".nav-submenu-toggle");
+      setSubmenuOpen(openItem, false);
+      if (openBtn && openItem.contains(document.activeElement)) {
+        openBtn.focus();
+      }
+      event.preventDefault();
+      return;
+    }
+    closeMobileNav();
+  });
 
   document.querySelectorAll("[data-year]").forEach(function (el) {
     el.textContent = String(new Date().getFullYear());
@@ -58,4 +180,37 @@
   reveals.forEach(function (el) {
     observer.observe(el);
   });
+
+  /**
+   * Apply window.MBDD_SITE_CONTACT.EMAIL to labelled contact nodes.
+   * Use data-mbdd-email for visible text, data-mbdd-mailto for mailto hrefs
+   * (optional data-mbdd-subject), and data-mbdd-email-label for button copy
+   * like "Email hello@...".
+   */
+  function applySiteContact() {
+    var cfg = window.MBDD_SITE_CONTACT || {};
+    var email = String(cfg.EMAIL || "").trim();
+    if (!email) return;
+
+    document.querySelectorAll("[data-mbdd-email]").forEach(function (el) {
+      el.textContent = email;
+    });
+
+    document.querySelectorAll("[data-mbdd-mailto]").forEach(function (el) {
+      var subject = el.getAttribute("data-mbdd-subject");
+      var href = "mailto:" + email;
+      if (subject) {
+        href += "?subject=" + encodeURIComponent(subject);
+      }
+      el.setAttribute("href", href);
+      if (el.hasAttribute("data-mbdd-email")) {
+        el.textContent = email;
+      }
+    });
+
+    document.querySelectorAll("[data-mbdd-email-label]").forEach(function (el) {
+      var prefix = el.getAttribute("data-mbdd-email-label") || "Email ";
+      el.textContent = prefix + email;
+    });
+  }
 })();

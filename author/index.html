@@ -73,7 +73,7 @@
             decoding="async"
           />
           <span class="brand-text"
-            >MbDD<span class="brand-tagline">Book · Launching soon</span></span
+            >MbDD<span class="brand-tagline">Book · Ready from 1 February 2027</span></span
           >
         </a>
         <button
@@ -87,7 +87,26 @@
         </button>
         <ul class="nav-list" id="site-nav">
           <li><a href="../">Overview</a></li>
-          <li><a href="../master-template/">Master Template</a></li>
+          <li class="nav-item nav-item--has-submenu">
+            <button
+              type="button"
+              class="nav-submenu-toggle"
+              aria-expanded="false"
+              aria-controls="nav-resources-menu"
+              id="nav-resources-toggle"
+            >
+              Resources
+              <span class="nav-submenu-chevron" aria-hidden="true"></span>
+            </button>
+            <ul class="nav-submenu" id="nav-resources-menu">
+              <li>
+                <a href="../tool/">Mode &amp; Innovation Tax Tool</a>
+              </li>
+              <li>
+                <a href="../master-template/">Master Template</a>
+              </li>
+            </ul>
+          </li>
           <li><a href="./" aria-current="page">Author</a></li>
           <li>
             <a class="nav-cta" href="../contact/">Get notified</a>
@@ -126,7 +145,7 @@
           </div>
 
           <p class="status-line">
-            First edition, in final proof review, launching soon
+            First edition, ready from 1 February 2027
           </p>
 
           <div class="cta-row">
@@ -155,15 +174,17 @@
         <div>
           <a class="footer-brand" href="../">MbDD</a>
           <p class="footer-meta">
-            © <span data-year></span> Fikayo Otun. First edition, in final proof
-            review, launching soon.
+            © <span data-year></span> Fikayo Otun. Published by Bisonel Press
+            (Bisonel Ltd). First edition, ready from 1 February 2027.
           </p>
         </div>
         <ul class="footer-nav">
           <li><a href="../">Overview</a></li>
+          <li><a href="../tool/">MbDD Tool</a></li>
           <li><a href="../master-template/">Master Template</a></li>
           <li><a href="./">Author</a></li>
           <li><a href="../contact/">Get notified</a></li>
+          <li><a href="../privacy/">Privacy</a></li>
           <li>
             <a
               href="https://otunfikayo.com"
@@ -176,6 +197,7 @@
       </div>
     </footer>
 
+    <script src="../js/site-contact.js"></script>
     <script src="../js/main.js"></script>
   </body>
 </html>
