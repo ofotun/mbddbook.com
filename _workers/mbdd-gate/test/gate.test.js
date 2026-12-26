@@ -904,3 +904,33 @@ test("kit-config keeps PLACEHOLDER_MODE true with Kit form id set", function () 
   assert.match(config, /PLACEHOLDER_MODE:\s*true/);
   assert.match(config, /mbddbook\.com\/tool\//);
 });
+
+test("site header groups tool and templates under Resources", function () {
+  const pages = [
+    "../../../index.html",
+    "../../../tool/index.html",
+    "../../../master-template/index.html",
+    "../../../author/index.html",
+    "../../../contact/index.html",
+    "../../../privacy/index.html"
+  ];
+  for (const rel of pages) {
+    const html = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+    assert.match(html, /nav-item--has-submenu/);
+    assert.match(html, />\s*Resources\s*/);
+    assert.match(html, /Mode &amp; Innovation Tax Tool/);
+    assert.match(html, /Master Template/);
+    assert.match(html, /id="nav-resources-menu"/);
+    assert.match(html, /aria-controls="nav-resources-menu"/);
+    const nav = html.match(/<ul class="nav-list" id="site-nav">[\s\S]*?<\/ul>/);
+    assert.ok(nav, "expected site-nav list");
+    assert.equal(/>\s*MbDD Tool\s*</.test(nav[0]), false);
+  }
+  const mainJs = readFileSync(
+    fileURLToPath(new URL("../../../js/main.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(mainJs, /nav-submenu-toggle/);
+  assert.match(mainJs, /ArrowDown/);
+  assert.match(mainJs, /Escape/);
+});
