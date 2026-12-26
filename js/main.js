@@ -1,6 +1,8 @@
 (function () {
   "use strict";
 
+  applySiteContact();
+
   var header = document.querySelector(".site-header");
   var toggle = document.querySelector(".nav-toggle");
   var navList = document.querySelector(".nav-list");
@@ -58,4 +60,37 @@
   reveals.forEach(function (el) {
     observer.observe(el);
   });
+
+  /**
+   * Apply window.MBDD_SITE_CONTACT.EMAIL to labelled contact nodes.
+   * Use data-mbdd-email for visible text, data-mbdd-mailto for mailto hrefs
+   * (optional data-mbdd-subject), and data-mbdd-email-label for button copy
+   * like "Email hello@...".
+   */
+  function applySiteContact() {
+    var cfg = window.MBDD_SITE_CONTACT || {};
+    var email = String(cfg.EMAIL || "").trim();
+    if (!email) return;
+
+    document.querySelectorAll("[data-mbdd-email]").forEach(function (el) {
+      el.textContent = email;
+    });
+
+    document.querySelectorAll("[data-mbdd-mailto]").forEach(function (el) {
+      var subject = el.getAttribute("data-mbdd-subject");
+      var href = "mailto:" + email;
+      if (subject) {
+        href += "?subject=" + encodeURIComponent(subject);
+      }
+      el.setAttribute("href", href);
+      if (el.hasAttribute("data-mbdd-email")) {
+        el.textContent = email;
+      }
+    });
+
+    document.querySelectorAll("[data-mbdd-email-label]").forEach(function (el) {
+      var prefix = el.getAttribute("data-mbdd-email-label") || "Email ";
+      el.textContent = prefix + email;
+    });
+  }
 })();

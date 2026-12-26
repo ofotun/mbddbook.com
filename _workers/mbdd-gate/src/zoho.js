@@ -68,7 +68,10 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   }
 
   const accessToken = await getZohoAccessToken(env, fetchFn);
-  const from = env.FROM_EMAIL || "mbdd@bisonel.com";
+  // FROM_EMAIL / REPLY_TO_EMAIL are wrangler [vars]. Temporary default: hello@.
+  // Switch both vars to mbdd@bisonel.com when that mailbox receives mail.
+  // Keep the newsletter and sign-in display name as MbDD (subject + body).
+  const from = env.FROM_EMAIL || "hello@bisonel.com";
   const replyTo = env.REPLY_TO_EMAIL || from;
 
   const content = [
@@ -86,7 +89,7 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
     content: content,
     mailFormat: "html"
   };
-  // Reply-to matches sender for MbDD enquiries.
+  // Reply-to matches the configured MbDD enquiry mailbox.
   if (replyTo) {
     payload.replyTo = replyTo;
   }

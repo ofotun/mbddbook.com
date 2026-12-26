@@ -49,7 +49,7 @@ Form settings in Kit:
 
 - Send confirmation email: **ON**
 - Auto-confirm new subscribers: **OFF**
-- Sender / reply-to identity: **mbdd@bisonel.com** (Bisonel Ltd)
+- Sender / reply-to identity: **hello@bisonel.com** temporarily (Bisonel Ltd). Display name: **MbDD**. Switch to `mbdd@bisonel.com` when that mailbox receives mail.
 
 Access checks require:
 
@@ -65,7 +65,9 @@ Unsubscribed (`cancelled`) users lose access; sessions and outstanding login lin
 - Refresh token: `POST https://accounts.zoho.eu/oauth/v2/token`
 - Send mail: `POST https://mail.zoho.eu/api/accounts/{ZOHO_ACCOUNT_ID}/messages`
 - Scope: `ZohoMail.messages.CREATE` (or `ALL`)
-- `fromAddress` / reply-to: `mbdd@bisonel.com`
+- `fromAddress` / reply-to: Worker vars `FROM_EMAIL` and `REPLY_TO_EMAIL` (temporary default `hello@bisonel.com`)
+- Subject and body keep the **MbDD** display name regardless of mailbox local-part
+- Switch both vars to `mbdd@bisonel.com` when that address receives mail (see root README)
 
 ## CORS
 
@@ -79,7 +81,7 @@ Only these exact HTTPS origins are allowed:
 ### 1. Kit (Free)
 
 1. Create the weekly MbDD Newsletter form under Bisonel Ltd.
-2. Confirmation email ON, auto-confirm OFF; from/reply `mbdd@bisonel.com`.
+2. Confirmation email ON, auto-confirm OFF; from/reply `hello@bisonel.com` for now (display name MbDD). Switch to `mbdd@bisonel.com` later.
 3. Create a Kit **v4** API key (`subscribers:read`, `subscribers:write`).
 4. Note the numeric Form ID.
 
@@ -88,7 +90,7 @@ Only these exact HTTPS origins are allowed:
 1. Create a self-client / OAuth client in Zoho EU.
 2. Authorise with offline access; store the refresh token.
 3. Read `accountId` from `GET https://mail.zoho.eu/api/accounts`.
-4. Confirm `mbdd@bisonel.com` can send.
+4. Confirm `hello@bisonel.com` can send (display name MbDD). When ready, switch `FROM_EMAIL` / `REPLY_TO_EMAIL` to `mbdd@bisonel.com`.
 
 ### 3. Cloudflare Worker + D1 (free)
 

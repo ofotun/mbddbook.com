@@ -43,8 +43,8 @@ function envBase(overrides) {
       KIT_FORM_ID: "12345",
       LOGIN_TTL_SECONDS: "900",
       SESSION_TTL_SECONDS: "43200",
-      FROM_EMAIL: "mbdd@bisonel.com",
-      REPLY_TO_EMAIL: "mbdd@bisonel.com",
+      FROM_EMAIL: "hello@bisonel.com",
+      REPLY_TO_EMAIL: "hello@bisonel.com",
       ZOHO_CLIENT_ID: "cid",
       ZOHO_CLIENT_SECRET: "csecret",
       ZOHO_REFRESH_TOKEN: "refresh",
@@ -387,7 +387,7 @@ test("CORS allows only exact mbddbook.com HTTPS origins", function () {
   assert.equal(http["Access-Control-Allow-Origin"], "https://mbddbook.com");
 });
 
-test("Zoho send uses EU endpoints and mbdd@bisonel.com", async function () {
+test("Zoho send uses EU endpoints and configured FROM/REPLY (hello@ temporary)", async function () {
   clearZohoTokenCache();
   const calls = [];
   const fetchImpl = async function (url, options) {
@@ -397,8 +397,10 @@ test("Zoho send uses EU endpoints and mbdd@bisonel.com", async function () {
     }
     if (String(url).includes("mail.zoho.eu")) {
       const body = JSON.parse(options.body);
-      assert.equal(body.fromAddress, "mbdd@bisonel.com");
-      assert.equal(body.replyTo, "mbdd@bisonel.com");
+      assert.equal(body.fromAddress, "hello@bisonel.com");
+      assert.equal(body.replyTo, "hello@bisonel.com");
+      assert.match(body.subject, /^Your MbDD /);
+      assert.match(body.content, /MbDD/);
       return jsonResponse({ status: { code: 200 } }, 200);
     }
     throw new Error("unexpected url " + url);
@@ -411,6 +413,39 @@ test("Zoho send uses EU endpoints and mbdd@bisonel.com", async function () {
     fetchImpl
   );
   assert.equal(calls[0].url, "https://accounts.zoho.eu/oauth/v2/token");
+});
+
+test("Zoho FROM_EMAIL and REPLY_TO_EMAIL vars override the temporary default", async function () {
+  clearZohoTokenCache();
+  let body;
+  const fetchImpl = async function (url, options) {
+    if (String(url).includes("accounts.zoho.eu")) {
+      return jsonResponse({ access_token: "atok", expires_in: 3600 }, 200);
+    }
+    body = JSON.parse(options.body);
+    return jsonResponse({ status: { code: 200 } }, 200);
+  };
+  await sendSignInEmail(
+    envBase({
+      FROM_EMAIL: "mbdd@bisonel.com",
+      REPLY_TO_EMAIL: "mbdd@bisonel.com"
+    }),
+    "reader@example.com",
+    "https://mbdd-gate.example.workers.dev/login?token=abc",
+    fetchImpl
+  );
+  assert.equal(body.fromAddress, "mbdd@bisonel.com");
+  assert.equal(body.replyTo, "mbdd@bisonel.com");
+});
+
+test("public site contact config points at hello@ until mbdd@ receives mail", function () {
+  const contact = readFileSync(
+    fileURLToPath(new URL("../../../js/site-contact.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(contact, /EMAIL:\s*"hello@bisonel\.com"/);
+  assert.match(contact, /FUTURE_EMAIL:\s*"mbdd@bisonel\.com"/);
+  assert.match(contact, /DISPLAY_NAME:\s*"MbDD"/);
 });
 
 test("token hashes are stored, not raw tokens", async function () {
