@@ -916,83 +916,38 @@ test("fresh grant still skips form list during grace window", async function () 
   assert.equal(formHits, 0);
 });
 
-test("legacy login/request email-only sends sign-in for confirmed members", async function () {
-  const db = createMemoryDb();
-  const env = envBase({ DB: db });
-  clearZohoTokenCache();
-  const email = "legacy.member@example.com";
-  let zohoMails = 0;
-
-  globalThis.fetch = async function (url, options) {
-    const full = String(url);
-    if (full.includes("accounts.zoho.eu")) {
-      return jsonResponse({ access_token: "atok", expires_in: 3600 }, 200);
-    }
-    if (full.includes("mail.zoho.eu")) {
-      zohoMails += 1;
-      return jsonResponse({ status: { code: 200 } }, 200);
-    }
-    if (full.includes("email_address=legacy.member%40example.com")) {
-      return jsonResponse(
-        {
-          subscribers: [{ id: 19, email_address: email, state: "active" }]
-        },
-        200
-      );
-    }
-    if (full.includes("/forms/12345/subscribers")) {
-      return jsonResponse(
-        {
-          subscribers: [{ email_address: email }],
-          pagination: { has_next_page: false }
-        },
-        200
-      );
-    }
-    throw new Error("unexpected " + full);
-  };
-
-  const res = await __test.handleLegacyLoginRequest(
-    jsonRequest({ email: email }),
-    env,
-    new URL("https://mbdd-gate.example.workers.dev/api/login/request")
-  );
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).message, __test.GENERIC_ACCESS);
-  assert.equal(zohoMails, 1);
-  assert.equal(db._tables.login_tokens.length, 1);
-  assert.equal(db._tables.login_tokens[0].purpose, "signin");
-});
-
-test("legacy login/request email-only does not activate new readers without consent", async function () {
+test("login/request email-only asks reader to refresh; no link without consent", async function () {
   const db = createMemoryDb();
   const env = envBase({ DB: db });
   clearZohoTokenCache();
   let zohoMails = 0;
+  let kitHits = 0;
 
   globalThis.fetch = async function (url) {
     const full = String(url);
-    if (full.includes("accounts.zoho.eu")) {
+    if (full.includes("accounts.zoho.eu") || full.includes("mail.zoho.eu")) {
+      zohoMails += 1;
       return jsonResponse({ access_token: "atok", expires_in: 3600 }, 200);
     }
-    if (full.includes("mail.zoho.eu")) {
-      zohoMails += 1;
-      return jsonResponse({ status: { code: 200 } }, 200);
-    }
-    if (full.includes("api.kit.com/v4/subscribers?email_address=")) {
+    if (full.includes("api.kit.com")) {
+      kitHits += 1;
       return jsonResponse({ subscribers: [] }, 200);
     }
     throw new Error("unexpected " + full);
   };
 
-  const res = await __test.handleLegacyLoginRequest(
-    jsonRequest({ email: "brand.new@gmail.com" }),
+  const res = await __test.handleAccessRequest(
+    jsonRequest({ email: "legacy.member@example.com" }),
     env,
     new URL("https://mbdd-gate.example.workers.dev/api/login/request")
   );
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).message, __test.GENERIC_ACCESS);
+  assert.equal(res.status, 400);
+  const data = await res.json();
+  assert.match(data.error, /refresh/i);
+  assert.match(data.error, /combined access form/i);
+  assert.match(data.error, /consent/i);
   assert.equal(zohoMails, 0);
+  assert.equal(kitHits, 0);
   assert.equal(db._tables.login_tokens.length, 0);
 });
 
@@ -1005,7 +960,7 @@ test("access/request still requires first name and consent", async function () {
     new URL("https://mbdd-gate.example.workers.dev/api/access/request")
   );
   assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /first name|consent/i);
+  assert.match((await res.json()).error, /refresh|first name|consent/i);
 });
 
 test("cancelled reader can reactivate through form add write response", async function () {

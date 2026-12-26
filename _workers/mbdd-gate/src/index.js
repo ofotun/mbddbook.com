@@ -77,13 +77,11 @@ async function route(request, env, ctx, url) {
 
   if (
     method === "POST" &&
-    (path === "/api/access/request" || path === "/api/subscribe")
+    (path === "/api/access/request" ||
+      path === "/api/subscribe" ||
+      path === "/api/login/request")
   ) {
     return handleAccessRequest(request, env, url);
-  }
-  // Legacy Pages sign-in form may still POST email-only during deploy lag.
-  if (method === "POST" && path === "/api/login/request") {
-    return handleLegacyLoginRequest(request, env, url);
   }
   if (method === "GET" && path === "/login") {
     return handleLoginGet(url);
@@ -148,141 +146,8 @@ function requireDb(env) {
 }
 
 /**
- * Legacy `/api/login/request` compatibility while GitHub Pages catches up.
- * Old sign-in forms send email only (no first name or consent).
- * - Email-only: send a sign-in link only for already confirmed form members;
- *   otherwise return the generic success copy without sending (same as before).
- * - If first name + consent are present (new form): same as `/api/access/request`.
- * Does not weaken the new one-step requirements on `/api/access/request`.
- */
-async function handleLegacyLoginRequest(request, env, url) {
-  if (!isConfigured(env)) {
-    return json(
-      {
-        error:
-          "Subscriber access is temporarily unavailable. Please try again shortly.",
-        message: GENERIC_ACCESS
-      },
-      503
-    );
-  }
-  const db = requireDb(env);
-  const ip = clientIp(request);
-
-  const ipLimit = await checkRateLimit(
-    db,
-    "access:ip:" + ip,
-    Number(env.RATE_LIMIT_SUBSCRIBE_PER_IP || 20),
-    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
-  );
-  if (!ipLimit.ok) {
-    return json({ message: GENERIC_ACCESS }, 200);
-  }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ message: GENERIC_ACCESS }, 200);
-  }
-
-  const email = normaliseEmail(body.email);
-  const firstName = String(body.first_name || body.firstName || "").trim();
-  const consent = body.consent === true || body.consent === "yes";
-  const referrer = String(body.referrer || "").trim() || null;
-
-  // Cached new form may still hit the legacy path with full fields.
-  if (firstName && consent) {
-    if (!isValidEmail(email)) {
-      return json(
-        {
-          error:
-            "Please enter a valid email address, your first name, and tick the consent box to continue."
-        },
-        400
-      );
-    }
-    return processAccessRequest(env, url, db, email, firstName, referrer);
-  }
-
-  if (!isValidEmail(email)) {
-    return json(
-      {
-        error: "Please enter a valid email address to continue."
-      },
-      400
-    );
-  }
-
-  const emailLimit = await checkRateLimit(
-    db,
-    "access:email:" + email,
-    Number(env.RATE_LIMIT_LOGIN_PER_EMAIL || 5),
-    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
-  );
-  if (!emailLimit.ok) {
-    return json({ message: GENERIC_ACCESS }, 200);
-  }
-
-  let classified;
-  try {
-    classified = await classifySubscriber(env, email);
-  } catch (err) {
-    console.error("kit classify failed", err && err.code ? err.code : "error");
-    return json(
-      {
-        error:
-          "We are temporarily unable to process access requests. Please try again in a few minutes."
-      },
-      503
-    );
-  }
-
-  if (classified.kind === "error") {
-    if (
-      classified.reason === "kit_unconfigured" ||
-      classified.reason === "kit_unavailable" ||
-      classified.reason === "kit_error"
-    ) {
-      return json(
-        {
-          error:
-            "We are temporarily unable to process access requests. Please try again in a few minutes."
-        },
-        503
-      );
-    }
-    return json({ message: GENERIC_ACCESS }, 200);
-  }
-
-  // Returning confirmed members only — do not activate or create accounts
-  // without the new form's first name + consent.
-  if (classified.kind === "active_member") {
-    try {
-      const token = await createLoginToken(db, env, email, {
-        purpose: "signin",
-        referrer: referrer || "https://mbddbook.com/tool/"
-      });
-      const loginUrl = new URL("/login", url.origin);
-      loginUrl.searchParams.set("token", token.rawToken);
-      await sendSignInEmail(env, email, loginUrl.toString());
-    } catch (err) {
-      console.error("legacy login email failed", err && err.code ? err.code : "error");
-      return json(
-        {
-          error:
-            "We could not send the access email just now. Please try again in a few minutes."
-        },
-        503
-      );
-    }
-  }
-
-  return json({ status: "link_sent", message: GENERIC_ACCESS }, 200);
-}
-
-/**
- * One-step access: email + first name + consent.
+ * One-step access: email + first name + consent (required on every path that
+ * can send an access link, including legacy /api/login/request and /api/subscribe).
  * Existing confirmed members get a sign-in link only.
  * Everyone else gets an activate link that verifies email, subscribes, and signs in.
  * Always returns the same generic success copy so visitors cannot probe membership.
@@ -328,7 +193,7 @@ async function handleAccessRequest(request, env, url) {
     return json(
       {
         error:
-          "Please enter a valid email address, your first name, and tick the consent box to continue."
+          "Please refresh this page and use the combined access form: enter your email address, your first name, and tick the consent box to continue."
       },
       400
     );
@@ -792,7 +657,6 @@ async function handleDownload(request, env, path) {
 // Exported for unit tests.
 export const __test = {
   handleAccessRequest,
-  handleLegacyLoginRequest,
   handleLoginConfirm,
   handleDownload,
   isConfigured,

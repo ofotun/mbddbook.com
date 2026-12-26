@@ -26,7 +26,7 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 |--------|------|------|---------|
 | `POST` | `/api/access/request` | none | One-step access. Requires email, first name, consent. Emails Zoho magic link. Generic response. |
 | `POST` | `/api/subscribe` | none | Alias of `/api/access/request` (legacy). |
-| `POST` | `/api/login/request` | none | Legacy sign-in compatibility: email-only sends a link only for confirmed members; with first name + consent behaves like `/api/access/request`. |
+| `POST` | `/api/login/request` | none | Alias of `/api/access/request` (legacy path). Still requires email, first name, and consent. |
 | `GET` | `/login?token=` | none | Confirmation page only. Does **not** consume the token. |
 | `POST` | `/api/login/confirm` | none | Consumes token; activates Kit subscription if needed; creates session; redirects to `/tool/#access_token=...`. |
 | `POST` | `/api/logout` | bearer | Revokes session. |
@@ -127,7 +127,7 @@ Reliable free-plan path:
 
 **Bounced / complained:** never reactivated; access request stays generic and sends no link.
 
-**Deploy lag (Pages vs Worker):** `/api/access/request` and `/api/subscribe` still require email, first name, and consent. Legacy `/api/login/request` accepts email-only so an old cached sign-in form can still send a sign-in link to already confirmed members; it does not activate new readers without the new consent fields.
+**Deploy lag (Pages vs Worker):** Every access-link endpoint (`/api/access/request`, `/api/subscribe`, `/api/login/request`) requires email, first name, and consent. An old cached sign-in form that posts email only gets a clear 400 asking the reader to refresh and use the combined form; no link is sent without consent.
 
 ### Required Kit form settings (form `10384909`)
 
