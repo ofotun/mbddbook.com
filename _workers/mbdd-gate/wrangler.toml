@@ -2,14 +2,19 @@ name = "mbdd-gate"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
 
-# Free *.workers.dev URL only. No custom domain / DNS change required.
+# Launch on hold: keep workers.dev and version/preview URLs disabled so a later
+# deploy does not re-expose a public Worker URL. Re-enable when go-live is ready.
+# No custom domain / DNS change in this PR.
+workers_dev = false
+preview_urls = false
 
 [[d1_databases]]
 binding = "DB"
 database_name = "mbdd-gate"
 database_id = "658db57b-683e-4b81-83dd-3b72e808f971"
 
-# Non-secret defaults. Secrets via `wrangler secret put`.
+# Non-secret defaults. Secrets stay in the Cloudflare account via
+# `wrangler secret put` and are preserved on deploy (never commit secret values).
 [vars]
 ALLOWED_ORIGIN = "https://mbddbook.com"
 ALLOWED_ORIGINS = "https://mbddbook.com,https://www.mbddbook.com"
@@ -29,13 +34,14 @@ ASSET_BOOK_PREVIEW = "book-preview"
 ASSET_SAMPLE_TEMPLATES = "sample-templates"
 ASSET_WIZARD_APP = "wizard-app"
 ASSET_WIZARD_PANEL = "wizard-panel"
-OBJECT_KEY_BOOK_PREVIEW = "early-access/MbDD Book Preview v1.2.pdf"
-OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/MbDD - Starter Download Bundle - v1.5.zip"
-BOOK_PREVIEW_VERSION = "1.2"
+OBJECT_KEY_BOOK_PREVIEW = "early-access/MbDD Book Preview v1.3.pdf"
+OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/MbDD - Starter Download Bundle - v1.6.zip"
+BOOK_PREVIEW_VERSION = "1.3"
+SAMPLE_TEMPLATES_VERSION = "1.6"
 OBJECT_KEY_WIZARD_APP = "early-access/wizard-app.js"
 OBJECT_KEY_WIZARD_PANEL = "early-access/wizard-panel.html"
 
-# Secrets (never commit values):
+# Secrets (never commit values; preserve with secret put, not [vars]):
 #   KIT_API_KEY
 #   KIT_FORM_ID
 #   ZOHO_CLIENT_ID

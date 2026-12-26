@@ -5,7 +5,7 @@ Cloudflare Worker for MbDD subscriber access on the **free** Cloudflare plan:
 - Kit Free newsletter (double opt-in) under **Bisonel Ltd**
 - Passwordless sign-in links via **Zoho Mail EU**
 - Sessions, rate limits, download records, and private file chunks in **Cloudflare D1**
-- Free `*.workers.dev` URL (no DNS change)
+- Launch on hold: `workers_dev = false` and `preview_urls = false` in `wrangler.toml` (no public Worker URL until go-live; no DNS change)
 
 Public GitHub Pages only shows subscription and sign-in at `/tool/`. The Mode and Innovation Tax Tool (MbDD Tool), Book Preview, and sample templates are served from this Worker after a confirmed subscription and signed-in session.
 
@@ -15,8 +15,8 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 
 | Option | Asset key | Object key (logical) | Notes |
 |--------|-----------|----------------------|-------|
-| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.2.pdf` | Version lives in D1 `asset_contents` (live via `asset_live`). Do not commit the PDF. |
-| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.5.zip` | Do not commit the ZIP. |
+| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.3.pdf` | Version lives in D1 `asset_contents` (live via `asset_live`). Do not commit the PDF. |
+| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.6.zip` | Do not commit the ZIP. |
 | Tool app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Internal key kept for compatibility. |
 | Tool panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Internal key kept for compatibility. |
 
@@ -42,9 +42,9 @@ Legacy unauthenticated `/api/download?token=` and `/api/kit-webhook` routes retu
 
 Version, public label, download filename, and download records all come from the **live** `asset_contents` row for `book-preview` (pointed to by `asset_live`):
 
-- `version` e.g. `1.2`
-- `display_label` e.g. `MbDD Book Preview v1.2`
-- `filename` e.g. `MbDD Book Preview v1.2.pdf`
+- `version` e.g. `1.3`
+- `display_label` e.g. `MbDD Book Preview v1.3`
+- `filename` e.g. `MbDD Book Preview v1.3.pdf`
 
 Book Preview uploads require an explicit `--version`. Do **not** claim a newer version on the site until that file is uploaded with matching `--version`.
 
@@ -71,8 +71,8 @@ Response headers `X-MbDD-Asset-Version` and `X-MbDD-Asset-Label` are CORS-expose
 cd _workers/mbdd-gate
 node scripts/upload-asset.mjs \
   --key book-preview \
-  --file "/secure/path/MbDD Book Preview v1.2.pdf" \
-  --version 1.2
+  --file "/secure/path/MbDD Book Preview v1.3.pdf" \
+  --version 1.3
 ```
 
 4. Apply the **whole** generated SQL file to production D1, in order. Do not reorder, split, or skip the final `asset_live` promote. Do not hand-write `DELETE` against live content.
@@ -152,7 +152,9 @@ npx wrangler secret put ZOHO_CLIENT_ID
 npx wrangler secret put ZOHO_CLIENT_SECRET
 npx wrangler secret put ZOHO_REFRESH_TOKEN
 npx wrangler secret put ZOHO_ACCOUNT_ID
-npx wrangler deploy
+# Do not deploy while launch is on hold. When you do deploy later, wrangler.toml
+# keeps workers_dev/preview_urls off and leaves secrets untouched (vars only).
+# npx wrangler deploy
 ```
 
 ### 4. Upload private files
@@ -162,15 +164,15 @@ Apply migration `002` before the first safe upload. Each generated SQL file stag
 ```bash
 node scripts/upload-asset.mjs \
   --key book-preview \
-  --file "/secure/path/MbDD Book Preview v1.2.pdf" \
-  --version 1.2
+  --file "/secure/path/MbDD Book Preview v1.3.pdf" \
+  --version 1.3
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
 
 node scripts/upload-asset.mjs \
   --key sample-templates \
-  --file "/secure/path/MbDD - Starter Download Bundle - v1.5.zip" \
-  --filename "MbDD - Starter Download Bundle - v1.5.zip" \
-  --version 1.5 \
+  --file "/secure/path/MbDD - Starter Download Bundle - v1.6.zip" \
+  --filename "MbDD - Starter Download Bundle - v1.6.zip" \
+  --version 1.6 \
   --content-type application/zip
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/sample-templates-....sql
 

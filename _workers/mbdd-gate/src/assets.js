@@ -17,8 +17,8 @@ export const ASSET_KEYS = {
 };
 
 /** Current defaults. Book Preview version must match the privately stored file. */
-export const DEFAULT_BOOK_PREVIEW_VERSION = "1.2";
-export const DEFAULT_SAMPLE_TEMPLATES_VERSION = "1.5";
+export const DEFAULT_BOOK_PREVIEW_VERSION = "1.3";
+export const DEFAULT_SAMPLE_TEMPLATES_VERSION = "1.6";
 
 export function bookPreviewLabel(version) {
   return "MbDD Book Preview v" + String(version || DEFAULT_BOOK_PREVIEW_VERSION);

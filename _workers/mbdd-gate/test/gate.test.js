@@ -657,7 +657,7 @@ test("e2e download records and names the exact version served during replacement
       version: DEFAULT_BOOK_PREVIEW_VERSION,
       content_type: "application/pdf"
     },
-    new TextEncoder().encode("%PDF-1.2-live"),
+    new TextEncoder().encode("%PDF-1.3-live"),
     D1_SQL_CHUNK_BYTES
   );
 
@@ -696,13 +696,13 @@ test("e2e download records and names the exact version served during replacement
     "/api/download/book-preview"
   );
   assert.equal(resV1.status, 200);
-  assert.equal(resV1.headers.get("X-MbDD-Asset-Version"), "1.2");
+  assert.equal(resV1.headers.get("X-MbDD-Asset-Version"), "1.3");
   assert.equal(
     resV1.headers.get("Content-Disposition"),
-    'attachment; filename="MbDD Book Preview v1.2.pdf"'
+    'attachment; filename="MbDD Book Preview v1.3.pdf"'
   );
-  assert.equal(await resV1.text(), "%PDF-1.2-live");
-  assert.equal(db._tables.download_events[0].version, "1.2");
+  assert.equal(await resV1.text(), "%PDF-1.3-live");
+  assert.equal(db._tables.download_events[0].version, "1.3");
 
   // Replace while another client could still be finishing a pinned earlier read.
   const pinnedId = db._tables.download_events.length;
@@ -710,10 +710,10 @@ test("e2e download records and names the exact version served during replacement
     db,
     {
       asset_key: "book-preview",
-      version: "1.3",
+      version: "1.4",
       content_type: "application/pdf"
     },
-    new TextEncoder().encode("%PDF-1.3-new"),
+    new TextEncoder().encode("%PDF-1.4-new"),
     D1_SQL_CHUNK_BYTES
   );
   assert.ok(pinnedId >= 1);
@@ -724,21 +724,21 @@ test("e2e download records and names the exact version served during replacement
     "/api/download/book-preview"
   );
   assert.equal(resV2.status, 200);
-  assert.equal(resV2.headers.get("X-MbDD-Asset-Version"), "1.3");
+  assert.equal(resV2.headers.get("X-MbDD-Asset-Version"), "1.4");
   assert.equal(
     resV2.headers.get("X-MbDD-Asset-Label"),
-    "MbDD Book Preview v1.3"
+    "MbDD Book Preview v1.4"
   );
   assert.equal(
     resV2.headers.get("Content-Disposition"),
-    'attachment; filename="MbDD Book Preview v1.3.pdf"'
+    'attachment; filename="MbDD Book Preview v1.4.pdf"'
   );
-  assert.equal(await resV2.text(), "%PDF-1.3-new");
+  assert.equal(await resV2.text(), "%PDF-1.4-new");
   assert.equal(db._tables.download_events.length, 2);
-  assert.equal(db._tables.download_events[1].version, "1.3");
+  assert.equal(db._tables.download_events[1].version, "1.4");
   assert.equal(
     db._tables.download_events[1].filename,
-    "MbDD Book Preview v1.3.pdf"
+    "MbDD Book Preview v1.4.pdf"
   );
 });
 
@@ -853,17 +853,17 @@ test("D1_SQL_CHUNK_BYTES stays within SQL limit when hex-encoded", function () {
   assert.ok(D1_SQL_CHUNK_BYTES * 2 + overhead < 100000);
 });
 
-test("launch asset object keys use Book Preview v1.2 and templates v1.5", function () {
-  assert.equal(DEFAULT_BOOK_PREVIEW_VERSION, "1.2");
-  assert.equal(DEFAULT_FILENAMES["book-preview"], "MbDD Book Preview v1.2.pdf");
+test("launch asset object keys use Book Preview v1.3 and templates v1.6", function () {
+  assert.equal(DEFAULT_BOOK_PREVIEW_VERSION, "1.3");
+  assert.equal(DEFAULT_FILENAMES["book-preview"], "MbDD Book Preview v1.3.pdf");
   assert.equal(
     DEFAULT_FILENAMES["sample-templates"],
-    "MbDD - Starter Download Bundle - v1.5.zip"
+    "MbDD - Starter Download Bundle - v1.6.zip"
   );
-  assert.equal(bookPreviewLabel("1.2"), "MbDD Book Preview v1.2");
-  assert.equal(bookPreviewFilename("1.2"), "MbDD Book Preview v1.2.pdf");
-  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /MbDD Book Preview v1\.2\.pdf$/);
-  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.5\.zip$/);
+  assert.equal(bookPreviewLabel("1.3"), "MbDD Book Preview v1.3");
+  assert.equal(bookPreviewFilename("1.3"), "MbDD Book Preview v1.3.pdf");
+  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /MbDD Book Preview v1\.3\.pdf$/);
+  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.6\.zip$/);
   assert.equal(/Early Access/i.test(DEFAULT_FILENAMES["book-preview"]), false);
 });
 

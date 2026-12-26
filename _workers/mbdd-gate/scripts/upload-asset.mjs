@@ -18,8 +18,8 @@
  * Book Preview versioning (single source of truth):
  *   node scripts/upload-asset.mjs \
  *     --key book-preview \
- *     --file "/secure/path/MbDD Book Preview v1.2.pdf" \
- *     --version 1.2
+ *     --file "/secure/path/MbDD Book Preview v1.3.pdf" \
+ *     --version 1.3
  *
  * Generated SQL defaults outside the repository:
  *   /tmp/mbdd-d1-uploads/<asset-key>-<timestamp>.sql
@@ -61,7 +61,7 @@ if (!args.key || !args.file) {
   console.error(
     "Required: --key " +
       allowedKeys.join("|") +
-      " --file /path/to/bin [--version 1.2] [--object-key ...] [--filename ...] [--display-label ...] [--content-type ...] [--out /abs/path.sql] [--chunk-bytes 40000]\n" +
+      " --file /path/to/bin [--version 1.3] [--object-key ...] [--filename ...] [--display-label ...] [--content-type ...] [--out /abs/path.sql] [--chunk-bytes 40000]\n" +
       "Book Preview requires --version."
   );
   process.exit(1);
@@ -74,7 +74,7 @@ if (allowedKeys.indexOf(args.key) === -1) {
 
 if (args.key === "book-preview" && !args.version) {
   console.error(
-    "Book Preview uploads require an explicit --version (for example --version 1.2). Refusing to default."
+    "Book Preview uploads require an explicit --version (for example --version 1.3). Refusing to default."
   );
   process.exit(1);
 }
