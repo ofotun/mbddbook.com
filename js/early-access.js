@@ -47,6 +47,33 @@
     }
   }
 
+  function clearWizard() {
+    var host = $("#ea-wizard-host");
+    if (host) {
+      host.innerHTML = "";
+      host.removeAttribute("data-loaded");
+    }
+    document.querySelectorAll('script[data-mbdd-wizard="1"]').forEach(function (el) {
+      el.remove();
+    });
+    if (window.MBDD_DIAGNOSTIC) {
+      try {
+        delete window.MBDD_DIAGNOSTIC;
+      } catch (e) {
+        window.MBDD_DIAGNOSTIC = undefined;
+      }
+    }
+  }
+
+  function invalidateSession(message) {
+    setSession("");
+    clearWizard();
+    setAuthedUi(false);
+    if (message) {
+      showStatus($("#ea-member-status") || $("#ea-login-status"), message, "error");
+    }
+  }
+
   function captureHashToken() {
     var hash = window.location.hash || "";
     var match = hash.match(/access_token=([^&]+)/);
@@ -83,11 +110,14 @@
       body: opts.body || undefined,
       cache: "no-store"
     }).then(function (res) {
-      return res.json().catch(function () {
-        return {};
-      }).then(function (data) {
-        return { ok: res.ok, status: res.status, data: data, res: res };
-      });
+      return res
+        .json()
+        .catch(function () {
+          return {};
+        })
+        .then(function (data) {
+          return { ok: res.ok, status: res.status, data: data, res: res };
+        });
     });
   }
 
@@ -158,7 +188,8 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       var c = cfg();
-      var email = ($("#ea-login-email") && $("#ea-login-email").value.trim()) || "";
+      var email =
+        ($("#ea-login-email") && $("#ea-login-email").value.trim()) || "";
       if (!email) {
         showStatus(status, "Enter the work email you used to subscribe.", "error");
         return;
@@ -222,6 +253,9 @@
         headers: { Authorization: "Bearer " + getSession(), Accept: "text/html" },
         cache: "no-store"
       }).then(function (r) {
+        if (r.status === 401 || r.status === 403) {
+          throw Object.assign(new Error("session"), { auth: true });
+        }
         if (!r.ok) throw new Error("panel");
         return r.text();
       }),
@@ -232,24 +266,27 @@
         },
         cache: "no-store"
       }).then(function (r) {
+        if (r.status === 401 || r.status === 403) {
+          throw Object.assign(new Error("session"), { auth: true });
+        }
         if (!r.ok) throw new Error("app");
         return r.text();
       })
     ])
       .then(function (parts) {
+        clearWizard();
         host.innerHTML = parts[0];
         host.setAttribute("data-loaded", "1");
         var script = document.createElement("script");
+        script.setAttribute("data-mbdd-wizard", "1");
         script.text = parts[1];
         document.body.appendChild(script);
       })
-      .catch(function () {
-        setSession("");
-        setAuthedUi(false);
-        showStatus(
-          $("#ea-member-status"),
-          "Your session expired or is no longer eligible. Request a new sign-in link.",
-          "error"
+      .catch(function (err) {
+        invalidateSession(
+          err && err.auth
+            ? "Your session expired or is no longer eligible. Request a new sign-in link."
+            : "Unable to load the diagnostic wizard. Sign in again, or try later."
         );
       });
   }
@@ -274,6 +311,9 @@
       cache: "no-store"
     })
       .then(function (res) {
+        if (res.status === 401 || res.status === 403) {
+          throw Object.assign(new Error("session"), { auth: true });
+        }
         if (!res.ok) {
           return res.json().then(function (data) {
             throw new Error(
@@ -300,6 +340,12 @@
         showStatus(status, "Download started.", "success");
       })
       .catch(function (err) {
+        if (err && err.auth) {
+          invalidateSession(
+            "Your session expired or is no longer eligible. Request a new sign-in link."
+          );
+          return;
+        }
         showStatus(status, err.message || "Download failed.", "error");
       });
   }
@@ -307,22 +353,28 @@
   function refreshSession() {
     var c = cfg();
     if (isPlaceholder(c) || !getSession()) {
+      clearWizard();
       setAuthedUi(false);
       return Promise.resolve(false);
     }
-    return api("/api/session").then(function (out) {
-      if (!out.ok || !out.data.authenticated) {
-        setSession("");
-        setAuthedUi(false);
+    return api("/api/session")
+      .then(function (out) {
+        if (!out.ok || !out.data.authenticated) {
+          invalidateSession(
+            "Your session expired or is no longer eligible. Request a new sign-in link."
+          );
+          return false;
+        }
+        setAuthedUi(true, out.data.email);
+        loadWizard();
+        return true;
+      })
+      .catch(function () {
+        invalidateSession(
+          "Unable to verify your session right now. Sign in again shortly."
+        );
         return false;
-      }
-      setAuthedUi(true, out.data.email);
-      loadWizard();
-      return true;
-    }).catch(function () {
-      setAuthedUi(false);
-      return false;
-    });
+      });
   }
 
   function bindMember() {
@@ -337,12 +389,9 @@
           });
         }
         setSession("");
-        var host = $("#ea-wizard-host");
-        if (host) {
-          host.innerHTML = "";
-          host.removeAttribute("data-loaded");
-        }
+        clearWizard();
         setAuthedUi(false);
+        showStatus($("#ea-login-status"), "Signed out.", "success");
       });
     }
     document.querySelectorAll("[data-ea-download]").forEach(function (btn) {

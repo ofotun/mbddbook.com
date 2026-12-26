@@ -35,7 +35,7 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 
 5. A `CNAME` for `mbddbook.com` is already in the repo. Set the custom domain in Pages settings if needed, point DNS at GitHub Pages, and enable **Enforce HTTPS** once the certificate provisions.
 
-`.nojekyll` is present so GitHub Pages serves files as-is (no Jekyll processing). Internal links use relative paths so the site works under `/mbddbook.com/` and later at the domain root. Canonical URLs and the sitemap use `https://mbddbook.com/`.
+Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` excludes `_workers/` so the Cloudflare Worker source is not published. Do not re-add `.nojekyll`. Internal links use relative paths so the site works under `/mbddbook.com/` and later at the domain root. Canonical URLs and the sitemap use `https://mbddbook.com/`.
 
 ## Structure
 
@@ -49,7 +49,8 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
 | `js/kit-config.js` | Worker endpoint placeholders (`PLACEHOLDER_MODE`) |
 | `js/early-access.js` | Public subscribe / sign-in / download client |
-| `workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private wizard/files) |
+| `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private wizard/files). Not published by Pages. |
+| `_config.yml` | Jekyll config; excludes `_workers/` |
 | `404.html` | Custom not-found page |
 | `sitemap.xml` / `robots.txt` | Sitemap and crawler rules |
 | `css/styles.css` | Site styles |
@@ -60,7 +61,7 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | `assets/og-cover.png` | Legacy Open Graph image |
 | `assets/mbdd-mark.png` | Brand mark |
 
-No build step required for the site. No analytics or trackers. Wizard scoring, book preview PDF, and sample template ZIP binaries are **not** in public Pages files; see `workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live steps.
+No build step required for the site. No analytics or trackers. Wizard questions, scoring, panel HTML, book preview PDF, and sample template ZIP binaries are **not** in the public tree; see `_workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live and upload steps (use `--remote` for production D1).
 
 ## Links
 

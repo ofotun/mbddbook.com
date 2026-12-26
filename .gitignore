@@ -1,0 +1,10 @@
+# Generated D1 upload SQL must never enter the repository.
+*.sql
+!_workers/mbdd-gate/schema.sql
+.upload-asset.sql
+.node-upload-*.sql
+
+# Local tooling
+.wrangler/
+node_modules/
+.DS_Store

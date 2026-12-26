@@ -2,3 +2,5 @@
 .node-upload-*.sql
 .wrangler/
 dist/
+*.sql
+!schema.sql

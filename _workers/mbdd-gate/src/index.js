@@ -1,11 +1,16 @@
 /**
  * MbDD early-access gate Worker
  * Kit Free DOI + Zoho Mail EU magic links + D1 sessions/files.
+ * Wizard panel/app and gated binaries are loaded only from private D1.
  * Legacy 72-hour unauthenticated download routes are removed.
  */
 
-import wizardClientSource from "./wizard/diagnostic.client.js";
-import { readAssetBytes, resolveAssetKey } from "./assets.js";
+import {
+  ASSET_KEYS,
+  readAssetBytes,
+  readAssetText,
+  resolveDownloadAssetKey
+} from "./assets.js";
 import {
   consumeLoginToken,
   createLoginToken,
@@ -330,7 +335,7 @@ async function handleLoginConfirm(request, env) {
       "/diagnostic/#access_token=" +
       encodeURIComponent(session.sessionToken);
     return html(
-      `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signed in</title></head><body><p>Signed in. Continuing to MbDD…</p><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
+      `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signed in</title></head><body><p>Signed in. Continuing to MbDD...</p><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
     );
   }
 
@@ -377,7 +382,20 @@ async function handleWizardJs(request, env) {
   if (!auth.ok) {
     return json({ error: "Unauthorised." }, auth.status);
   }
-  return new Response(String(wizardClientSource), {
+  const asset = await readAssetText(
+    env.DB,
+    env.ASSET_WIZARD_APP || ASSET_KEYS.WIZARD_APP
+  );
+  if (!asset) {
+    return json(
+      {
+        error:
+          "Wizard application is not uploaded yet. Load the wizard-app asset into D1."
+      },
+      404
+    );
+  }
+  return new Response(asset.text, {
     status: 200,
     headers: {
       "Content-Type": "application/javascript; charset=utf-8",
@@ -395,7 +413,20 @@ async function handleWizardPanel(request, env) {
   if (!auth.ok) {
     return json({ error: "Unauthorised." }, auth.status);
   }
-  return html(wizardPanelHtml());
+  const asset = await readAssetText(
+    env.DB,
+    env.ASSET_WIZARD_PANEL || ASSET_KEYS.WIZARD_PANEL
+  );
+  if (!asset) {
+    return json(
+      {
+        error:
+          "Wizard panel is not uploaded yet. Load the wizard-panel asset into D1."
+      },
+      404
+    );
+  }
+  return html(asset.text);
 }
 
 async function handleDownload(request, env, path) {
@@ -408,7 +439,7 @@ async function handleDownload(request, env, path) {
   }
 
   const name = path.slice("/api/download/".length);
-  const assetKey = resolveAssetKey(env, name);
+  const assetKey = resolveDownloadAssetKey(env, name);
   if (!assetKey) {
     return json({ error: "Unknown asset." }, 404);
   }
@@ -435,45 +466,6 @@ async function handleDownload(request, env, path) {
       "X-Robots-Tag": "noindex, nofollow"
     }
   });
-}
-
-function wizardPanelHtml() {
-  return `<div id="diagnostic-app" class="diagnostic-app">
-  <div class="wizard-progress-block">
-    <div class="wizard-progress-meta"><span id="wizard-progress-label">Question 1 of 8</span></div>
-    <div class="wizard-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="8" aria-valuenow="1" aria-labelledby="wizard-progress-label">
-      <span id="wizard-progress" class="wizard-progress-fill"></span>
-    </div>
-  </div>
-  <div id="wizard-step" class="wizard-panel" aria-live="polite" tabindex="-1"></div>
-  <div id="wizard-nav" class="wizard-nav">
-    <button type="button" class="btn btn-ghost" id="wizard-back" disabled>Back</button>
-    <button type="button" class="btn btn-primary" id="wizard-next">Continue</button>
-  </div>
-  <div id="wizard-results" class="wizard-results" hidden tabindex="-1">
-    <p class="eyebrow">Subscriber results</p>
-    <h2>Your diagnostic snapshot</h2>
-    <p class="wizard-help">Recommended Mode, Innovation Tax severity, and the top two MbDD artefacts for your path.</p>
-    <article class="result-block">
-      <p class="result-label">Recommended Mode</p>
-      <h3 id="result-mode"></h3>
-      <p id="result-mode-rationale" class="result-copy"></p>
-    </article>
-    <article class="result-block">
-      <p class="result-label">Innovation Tax Severity</p>
-      <p id="result-tax-band" class="result-band"></p>
-      <div id="result-tax-summary" class="result-copy"></div>
-    </article>
-    <article class="result-block">
-      <p class="result-label">Top 2 Recommended MbDD Artefacts</p>
-      <ul id="result-artefacts" class="artefact-list"></ul>
-    </article>
-    <div class="cta-row">
-      <button type="button" class="btn btn-ghost" id="wizard-rerun">Reset and re-run diagnostic</button>
-    </div>
-  </div>
-  <button type="button" class="btn btn-ghost visually-hidden-focusable" id="wizard-reset">Reset diagnostic</button>
-</div>`;
 }
 
 // Exported for unit tests.

@@ -1,23 +1,29 @@
-/** Strict CORS for the public site origin. No third-party cookie reliance. */
+/** Strict CORS: exact HTTPS origins only. No third-party cookie reliance. */
+
+const DEFAULT_ALLOWED = [
+  "https://mbddbook.com",
+  "https://www.mbddbook.com"
+];
+
+export function allowedOrigins(env) {
+  const fromEnv = String(env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map(function (s) {
+      return s.trim();
+    })
+    .filter(Boolean);
+  if (fromEnv.length) return fromEnv;
+  const single = env.ALLOWED_ORIGIN ? [String(env.ALLOWED_ORIGIN).trim()] : [];
+  if (single.length && single[0] === "https://mbddbook.com") {
+    return DEFAULT_ALLOWED.slice();
+  }
+  return single.length ? single : DEFAULT_ALLOWED.slice();
+}
 
 export function corsHeaders(env, origin) {
-  const allowed = env.ALLOWED_ORIGIN || "https://mbddbook.com";
-  let allow = allowed;
-  if (origin) {
-    try {
-      const host = new URL(origin).host;
-      if (
-        origin === allowed ||
-        host === "mbddbook.com" ||
-        host === "www.mbddbook.com" ||
-        host.endsWith(".mbddbook.com")
-      ) {
-        allow = origin;
-      }
-    } catch {
-      allow = allowed;
-    }
-  }
+  const allowed = allowedOrigins(env);
+  const primary = allowed[0] || "https://mbddbook.com";
+  const allow = origin && allowed.indexOf(origin) !== -1 ? origin : primary;
   return {
     "Access-Control-Allow-Origin": allow,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -45,6 +51,13 @@ export function withCors(env, origin, response) {
 }
 
 export function corsPreflight(env, origin) {
+  const allowed = allowedOrigins(env);
+  if (origin && allowed.indexOf(origin) === -1) {
+    return new Response(null, {
+      status: 403,
+      headers: { "Cache-Control": "no-store" }
+    });
+  }
   return new Response(null, {
     status: 204,
     headers: Object.assign(

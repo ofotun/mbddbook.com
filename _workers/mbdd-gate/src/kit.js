@@ -6,9 +6,14 @@
  *   1) POST /v4/subscribers with state: "inactive"
  *   2) POST /v4/forms/{id}/subscribers
  * Form settings: confirmation email ON, auto-confirm OFF.
+ *
+ * Form membership: GET /v4/forms/{id}/subscribers does NOT support email_address.
+ * Paginate active form subscribers (per_page up to 1000, cursor via after=end_cursor).
  */
 
 const KIT_API = "https://api.kit.com/v4";
+const FORM_PAGE_SIZE = 1000;
+const FORM_MAX_PAGES = 100;
 
 export async function kitRequest(env, method, path, body) {
   if (!env.KIT_API_KEY) {
@@ -61,6 +66,34 @@ export async function addSubscriberToForm(env, email, referrer) {
 }
 
 /**
+ * Walk active form subscribers with cursor pagination until email is found.
+ * Fail closed on Kit errors. Stops early when found.
+ */
+export async function isActiveFormMember(env, email) {
+  let after = null;
+  for (let page = 0; page < FORM_MAX_PAGES; page++) {
+    let path =
+      `/forms/${env.KIT_FORM_ID}/subscribers` +
+      `?status=active&per_page=${FORM_PAGE_SIZE}&slim=true`;
+    if (after) {
+      path += `&after=${encodeURIComponent(after)}`;
+    }
+    const data = await kitRequest(env, "GET", path);
+    const subscribers = data.subscribers || [];
+    const found = subscribers.some(function (s) {
+      return String(s.email_address || "").toLowerCase() === email;
+    });
+    if (found) return true;
+
+    const pagination = data.pagination || {};
+    if (!pagination.has_next_page) return false;
+    after = pagination.end_cursor;
+    if (!after) return false;
+  }
+  return false;
+}
+
+/**
  * Access requires:
  * 1) subscriber.state === "active" (confirmed, not cancelled/inactive/bounced)
  * 2) subscriber appears on the specific MbDD form with active status
@@ -94,23 +127,12 @@ export async function verifyConfirmedFormMember(env, email) {
     };
   }
 
-  let formListed;
+  let onForm;
   try {
-    formListed = await kitRequest(
-      env,
-      "GET",
-      `/forms/${env.KIT_FORM_ID}/subscribers?email_address=${encodeURIComponent(email)}&status=active&per_page=10&slim=true`
-    );
+    onForm = await isActiveFormMember(env, email);
   } catch (err) {
     return { ok: false, reason: err.code || "kit_unavailable" };
   }
-
-  const onForm = (formListed.subscribers || []).some(function (s) {
-    return (
-      String(s.email_address || "").toLowerCase() === email &&
-      String(s.state || "active").toLowerCase() === "active"
-    );
-  });
 
   if (!onForm) {
     return { ok: false, reason: "not_on_form" };

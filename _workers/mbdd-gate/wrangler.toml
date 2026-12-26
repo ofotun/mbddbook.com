@@ -9,15 +9,10 @@ binding = "DB"
 database_name = "mbdd-gate"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
-# Serve private wizard client source as text from the Worker bundle.
-[[rules]]
-type = "Text"
-globs = ["**/*.client.js"]
-fallthrough = true
-
 # Non-secret defaults. Secrets via `wrangler secret put`.
 [vars]
 ALLOWED_ORIGIN = "https://mbddbook.com"
+ALLOWED_ORIGINS = "https://mbddbook.com,https://www.mbddbook.com"
 SITE_ORIGIN = "https://mbddbook.com"
 FROM_EMAIL = "mbdd@bisonel.com"
 REPLY_TO_EMAIL = "mbdd@bisonel.com"
@@ -29,8 +24,12 @@ RATE_LIMIT_LOGIN_PER_IP = "20"
 RATE_LIMIT_SUBSCRIBE_PER_IP = "20"
 ASSET_BOOK_PREVIEW = "book-preview"
 ASSET_SAMPLE_TEMPLATES = "sample-templates"
-OBJECT_KEY_BOOK_PREVIEW = "early-access/mbdd-book-preview-v4.4.pdf"
-OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/mbdd-sample-templates-v1.1.zip"
+ASSET_WIZARD_APP = "wizard-app"
+ASSET_WIZARD_PANEL = "wizard-panel"
+OBJECT_KEY_BOOK_PREVIEW = "early-access/MbDD - Early Access Book Preview - v1.0.pdf"
+OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/MbDD - Starter Download Bundle - v1.2.zip"
+OBJECT_KEY_WIZARD_APP = "early-access/wizard-app.js"
+OBJECT_KEY_WIZARD_PANEL = "early-access/wizard-panel.html"
 
 # Secrets (never commit values):
 #   KIT_API_KEY

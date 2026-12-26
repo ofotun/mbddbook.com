@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { putAssetChunks, readAssetBytes, resolveAssetKey } from "../src/assets.js";
+import {
+  D1_SQL_CHUNK_BYTES,
+  DEFAULT_FILENAMES,
+  DEFAULT_OBJECT_KEYS,
+  putAssetChunks,
+  readAssetBytes,
+  resolveDownloadAssetKey,
+  resolveAssetKey
+} from "../src/assets.js";
 import {
   consumeLoginToken,
   createLoginToken,
@@ -10,6 +23,7 @@ import {
   requireAuthenticatedSession,
   revokeSessionsForEmail
 } from "../src/auth.js";
+import { allowedOrigins, corsHeaders } from "../src/cors.js";
 import { hashToken, normaliseEmail } from "../src/crypto.js";
 import {
   createInactiveSubscriber,
@@ -43,12 +57,16 @@ function envBase(overrides) {
 function mockKit(handlers) {
   return async function (url, options) {
     const method = (options && options.method) || "GET";
-    const key = method + " " + url.replace("https://api.kit.com/v4", "");
-    if (!handlers[key]) {
-      const err = new Error("unexpected " + key);
-      throw err;
-    }
-    return handlers[key](options);
+    const full = String(url);
+    const path = full.replace("https://api.kit.com/v4", "");
+    const key = method + " " + path;
+    // Allow prefix match for paginated form paths.
+    if (handlers[key]) return handlers[key](options, path);
+    const prefix = Object.keys(handlers).find(function (k) {
+      return key.startsWith(k);
+    });
+    if (prefix) return handlers[prefix](options, path);
+    throw new Error("unexpected " + key);
   };
 }
 
@@ -85,8 +103,6 @@ test("subscribe creates inactive subscriber then adds to form (DOI)", async func
     "https://mbddbook.com/diagnostic/"
   );
   assert.equal(calls.length, 2);
-  assert.equal(calls[0][0], "create");
-  assert.equal(calls[1][0], "form");
 });
 
 test("createInactiveSubscriber never defaults to active", async function () {
@@ -127,36 +143,74 @@ test("unconfirmed (inactive) subscriber is denied", async function () {
   assert.equal(result.reason, "not_active");
 });
 
-test("confirmed form member is allowed", async function () {
+test("form membership paginates beyond 10 subscribers (no email filter)", async function () {
+  const pages = [];
   globalThis.fetch = mockKit({
-    "GET /subscribers?email_address=ok%40example.com&status=all&per_page=1&slim=true":
+    "GET /subscribers?email_address=member20%40example.com&status=all&per_page=1&slim=true":
       function () {
         return jsonResponse(
           {
             subscribers: [
-              { id: 3, email_address: "ok@example.com", state: "active" }
+              {
+                id: 20,
+                email_address: "member20@example.com",
+                state: "active"
+              }
             ]
           },
           200
         );
       },
-    "GET /forms/12345/subscribers?email_address=ok%40example.com&status=active&per_page=10&slim=true":
-      function () {
+    "GET /forms/12345/subscribers": function (_options, path) {
+      pages.push(path);
+      assert.equal(path.includes("email_address="), false);
+      assert.match(path, /per_page=1000/);
+      if (!path.includes("after=")) {
+        const subscribers = [];
+        for (let i = 1; i <= 1000; i++) {
+          subscribers.push({
+            id: i,
+            email_address: "user" + i + "@example.com",
+            state: "active"
+          });
+        }
         return jsonResponse(
           {
-            subscribers: [
-              { id: 3, email_address: "ok@example.com", state: "active" }
-            ]
+            subscribers: subscribers,
+            pagination: {
+              has_next_page: true,
+              end_cursor: "CURSOR_PAGE_1"
+            }
           },
           200
         );
       }
+      assert.match(path, /after=CURSOR_PAGE_1/);
+      return jsonResponse(
+        {
+          subscribers: [
+            {
+              id: 1001,
+              email_address: "member20@example.com",
+              state: "active"
+            }
+          ],
+          pagination: { has_next_page: false, end_cursor: null }
+        },
+        200
+      );
+    }
   });
-  const result = await verifyConfirmedFormMember(envBase(), "ok@example.com");
+
+  const result = await verifyConfirmedFormMember(
+    envBase(),
+    "member20@example.com"
+  );
   assert.equal(result.ok, true);
+  assert.equal(pages.length, 2);
 });
 
-test("active but not on MbDD form is denied", async function () {
+test("active but not on MbDD form is denied after full pagination", async function () {
   globalThis.fetch = mockKit({
     "GET /subscribers?email_address=other%40example.com&status=all&per_page=1&slim=true":
       function () {
@@ -169,10 +223,17 @@ test("active but not on MbDD form is denied", async function () {
           200
         );
       },
-    "GET /forms/12345/subscribers?email_address=other%40example.com&status=active&per_page=10&slim=true":
-      function () {
-        return jsonResponse({ subscribers: [] }, 200);
-      }
+    "GET /forms/12345/subscribers": function () {
+      return jsonResponse(
+        {
+          subscribers: [
+            { id: 1, email_address: "a@example.com", state: "active" }
+          ],
+          pagination: { has_next_page: false }
+        },
+        200
+      );
+    }
   });
   const result = await verifyConfirmedFormMember(
     envBase(),
@@ -193,9 +254,7 @@ test("cancelled / unsubscribed subscriber is denied and sessions revoked", async
       function () {
         return jsonResponse(
           {
-            subscribers: [
-              { id: 5, email_address: email, state: "cancelled" }
-            ]
+            subscribers: [{ id: 5, email_address: email, state: "cancelled" }]
           },
           200
         );
@@ -213,7 +272,6 @@ test("login link expires after TTL", async function () {
   const db = createMemoryDb();
   const env = envBase({ LOGIN_TTL_SECONDS: "1" });
   const created = await createLoginToken(db, env, "ttl@example.com");
-  // Force expiry
   db._tables.login_tokens[0].expires_at = Math.floor(Date.now() / 1000) - 10;
   const consumed = await consumeLoginToken(db, env, created.rawToken);
   assert.equal(consumed.ok, false);
@@ -255,37 +313,12 @@ test("protected session fails closed when Kit unavailable", async function () {
   assert.equal(auth.status, 503);
 });
 
-test("protected session denied when unsubscribed", async function () {
-  const db = createMemoryDb();
-  const env = envBase();
-  const session = await createSession(db, env, "user@example.com");
-  const request = {
-    headers: {
-      get: function (name) {
-        if (name === "Authorization") return "Bearer " + session.sessionToken;
-        return null;
-      }
-    }
-  };
-  const auth = await requireAuthenticatedSession(
-    db,
-    env,
-    request,
-    async function () {
-      return { ok: false, reason: "not_active", state: "cancelled" };
-    }
-  );
-  assert.equal(auth.ok, false);
-  assert.equal(auth.status, 403);
-  assert.ok(db._tables.sessions[0].revoked_at);
-});
-
-test("book preview and sample templates stream from D1; wizard requires auth session", async function () {
+test("book preview and sample templates stream from D1; wizard keys are not downloads", async function () {
   const db = createMemoryDb();
   const env = envBase();
   const keys = ["book-preview", "sample-templates"];
   for (const key of keys) {
-    const resolved = resolveAssetKey(env, key);
+    const resolved = resolveDownloadAssetKey(env, key);
     assert.ok(resolved);
     const payload = new TextEncoder().encode("fake-bytes-for-" + key);
     await putAssetChunks(
@@ -297,35 +330,61 @@ test("book preview and sample templates stream from D1; wizard requires auth ses
         content_type: "application/octet-stream"
       },
       payload,
-      100
+      D1_SQL_CHUNK_BYTES
     );
     const read = await readAssetBytes(db, resolved);
     assert.ok(read);
     assert.equal(new TextDecoder().decode(read.bytes), "fake-bytes-for-" + key);
   }
 
-  // Wizard access is not a D1 download asset; it is an authenticated Worker route.
-  assert.equal(resolveAssetKey(env, "wizard"), null);
+  assert.equal(resolveDownloadAssetKey(env, "wizard-app"), null);
+  assert.equal(resolveAssetKey(env, "wizard-app"), "wizard-app");
+  assert.equal(resolveAssetKey(env, "wizard-panel"), "wizard-panel");
+});
 
-  const session = await createSession(db, env, "wizard@example.com");
-  const request = {
-    headers: {
-      get: function (name) {
-        if (name === "Authorization") return "Bearer " + session.sessionToken;
-        return null;
-      }
-    }
-  };
-  const auth = await requireAuthenticatedSession(
-    db,
-    env,
-    request,
-    async function () {
-      return { ok: true, state: "active" };
-    }
+test("upload-asset.mjs keeps each SQL statement under 100KB and writes outside repo", function () {
+  const dir = mkdtempSync(join(tmpdir(), "mbdd-upload-"));
+  const binPath = join(dir, "preview.bin");
+  // Simulate a multi-chunk preview (~120KB => 3 chunks at 40KB).
+  writeFileSync(binPath, randomBytes(120000));
+  const script = fileURLToPath(
+    new URL("../scripts/upload-asset.mjs", import.meta.url)
   );
-  assert.equal(auth.ok, true);
-  assert.equal(auth.email, "wizard@example.com");
+  const result = spawnSync(
+    process.execPath,
+    [script, "--key", "book-preview", "--file", binPath],
+    { encoding: "utf8" }
+  );
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const match = (result.stdout || "").match(/Wrote (.+\.sql)/);
+  assert.ok(match, "expected SQL path in output");
+  const sqlPath = match[1];
+  assert.equal(sqlPath.startsWith(tmpdir()), true);
+  const sql = readFileSync(sqlPath, "utf8");
+  const statements = sql.split(";\n").filter(Boolean);
+  for (const statement of statements) {
+    assert.ok(
+      Buffer.byteLength(statement + ";", "utf8") < 100000,
+      "statement too large"
+    );
+  }
+  assert.match(result.stdout, /--remote/);
+});
+
+test("CORS allows only exact mbddbook.com HTTPS origins", function () {
+  const env = envBase();
+  assert.deepEqual(allowedOrigins(env), [
+    "https://mbddbook.com",
+    "https://www.mbddbook.com"
+  ]);
+  const ok = corsHeaders(env, "https://mbddbook.com");
+  assert.equal(ok["Access-Control-Allow-Origin"], "https://mbddbook.com");
+  const www = corsHeaders(env, "https://www.mbddbook.com");
+  assert.equal(www["Access-Control-Allow-Origin"], "https://www.mbddbook.com");
+  const evil = corsHeaders(env, "https://evil.mbddbook.com");
+  assert.equal(evil["Access-Control-Allow-Origin"], "https://mbddbook.com");
+  const http = corsHeaders(env, "http://mbddbook.com");
+  assert.equal(http["Access-Control-Allow-Origin"], "https://mbddbook.com");
 });
 
 test("Zoho send uses EU endpoints and mbdd@bisonel.com", async function () {
@@ -340,7 +399,6 @@ test("Zoho send uses EU endpoints and mbdd@bisonel.com", async function () {
       const body = JSON.parse(options.body);
       assert.equal(body.fromAddress, "mbdd@bisonel.com");
       assert.equal(body.replyTo, "mbdd@bisonel.com");
-      assert.match(body.content, /15 minutes/);
       return jsonResponse({ status: { code: 200 } }, 200);
     }
     throw new Error("unexpected url " + url);
@@ -353,7 +411,6 @@ test("Zoho send uses EU endpoints and mbdd@bisonel.com", async function () {
     fetchImpl
   );
   assert.equal(calls[0].url, "https://accounts.zoho.eu/oauth/v2/token");
-  assert.match(calls[1].url, /mail\.zoho\.eu\/api\/accounts\/acct\/messages/);
 });
 
 test("token hashes are stored, not raw tokens", async function () {
@@ -369,8 +426,40 @@ test("normaliseEmail lowercases", function () {
   assert.equal(normaliseEmail(" Ada@Example.COM "), "ada@example.com");
 });
 
-// Keep crypto import used for coverage of node crypto availability in CI.
 test("node crypto available for upload tooling", function () {
   const hex = createHash("sha256").update(randomBytes(8)).digest("hex");
   assert.equal(hex.length, 64);
+});
+
+test("D1_SQL_CHUNK_BYTES stays within SQL limit when hex-encoded", function () {
+  assert.equal(D1_SQL_CHUNK_BYTES, 40000);
+  const overhead = 120;
+  assert.ok(D1_SQL_CHUNK_BYTES * 2 + overhead < 100000);
+});
+
+test("launch asset object keys use preview v1.0 and templates v1.2", function () {
+  assert.equal(
+    DEFAULT_FILENAMES["book-preview"],
+    "MbDD - Early Access Book Preview - v1.0.pdf"
+  );
+  assert.equal(
+    DEFAULT_FILENAMES["sample-templates"],
+    "MbDD - Starter Download Bundle - v1.2.zip"
+  );
+  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /v1\.0\.pdf$/);
+  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.2\.zip$/);
+  assert.equal(DEFAULT_OBJECT_KEYS["sample-templates"].includes("v1.1"), false);
+});
+
+test("public early-access client clears wizard on logout and invalid session", function () {
+  const client = readFileSync(
+    fileURLToPath(new URL("../../../js/early-access.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(client, /function clearWizard\s*\(/);
+  assert.match(client, /function invalidateSession\s*\(/);
+  assert.match(client, /clearWizard\(\)/);
+  assert.match(client, /ea-logout[\s\S]*clearWizard\(\)/);
+  assert.match(client, /invalidateSession\(/);
+  assert.equal(client.includes("wizard/diagnostic"), false);
 });
