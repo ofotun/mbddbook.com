@@ -1,20 +1,27 @@
 /**
  * Kit API v4 helpers (Free plan only: forms + subscribers, no Automations/Sequences).
  *
- * One-step access design (Kit Free constraint):
- * Kit cannot change an existing subscriber's state via API (create/update upsert
- * only sets state on first create). Creating as inactive + form DOI sends a Kit
- * confirmation email, which would be a second email alongside our Zoho link.
+ * Consistency (official Kit docs):
+ *   - List/filter endpoints (including GET /subscribers?email_address= and
+ *     form subscriber lists) are eventually consistent (~30s median, up to 5 min).
+ *   - Write responses and GET /subscribers/:id are strongly consistent.
+ * After activate, trust write responses and record a D1 membership grant. Session
+ * checks use GET-by-id for state so unsubscribes revoke access immediately, without
+ * depending on lagging list reads for newly confirmed readers.
  *
- * Reliable free-plan path:
- *   1) Do not create Kit subscribers until the reader clicks our magic link.
- *   2) On confirm, create with state "active" (API-confirmed) and add to the form.
- *   3) Kit form should auto-confirm (confirmation email OFF or auto-confirm ON)
- *      so cancelled readers who opt in again are not sent a second Kit email.
- *   4) Never recreate an active subscriber as inactive.
+ * State constraints (official Kit docs):
+ *   - POST /subscribers upsert cannot change an existing subscriber's state.
+ *   - New readers: create as active after our Zoho verification (never inactive).
+ *   - Cancelled: re-add to the form (Kit's documented resubscribe path).
+ *   - Inactive already on a DOI form may not get another Kit incentive email;
+ *     if form add cannot make them active, do not loop them through resubmit.
+ *   - Bounced / complained: never reactivate.
  *
- * Form membership: GET /v4/forms/{id}/subscribers does NOT support email_address.
- * Paginate active form subscribers (per_page up to 1000, cursor via after=end_cursor).
+ * Kit form settings for one Zoho email:
+ *   Turn OFF "Send confirmation email" on the MbDD form. API-created active
+ *   subscribers still receive Kit's confirmation email when that setting is on.
+ *   Do not embed this form publicly without DOI; our Worker is the intake after
+ *   Zoho verification. See Worker README.
  */
 
 const KIT_API = "https://api.kit.com/v4";
@@ -49,7 +56,17 @@ export async function kitRequest(env, method, path, body) {
   return data;
 }
 
-/** Look up a subscriber by email across all Kit states. */
+/** Strongly consistent subscriber lookup by id. */
+export async function getSubscriberById(env, subscriberId) {
+  if (!subscriberId) return null;
+  const data = await kitRequest(env, "GET", `/subscribers/${subscriberId}`);
+  return data.subscriber || null;
+}
+
+/**
+ * Look up by email via list endpoint (eventually consistent).
+ * Prefer getSubscriberById once an id is known.
+ */
 export async function getSubscriberByEmail(env, email) {
   const listed = await kitRequest(
     env,
@@ -62,7 +79,6 @@ export async function getSubscriberByEmail(env, email) {
 /**
  * Create a new subscriber as active (API-confirmed), or update first name if they
  * already exist. Does not change state on existing rows (Kit limitation).
- * Never pass state "inactive" here: that would force Kit DOI for new users.
  */
 export async function createActiveSubscriber(env, email, firstName) {
   return kitRequest(env, "POST", "/subscribers", {
@@ -87,7 +103,7 @@ export async function addSubscriberToForm(env, email, referrer) {
 
 /**
  * Walk active form subscribers with cursor pagination until email is found.
- * Fail closed on Kit errors. Stops early when found.
+ * Eventually consistent. Prefer membership grants for newly confirmed readers.
  */
 export async function isActiveFormMember(env, email) {
   let after = null;
@@ -113,20 +129,115 @@ export async function isActiveFormMember(env, email) {
   return false;
 }
 
+function subscriberState(subscriber) {
+  return String((subscriber && subscriber.state) || "").toLowerCase();
+}
+
 /**
- * Access requires:
- * 1) subscriber.state === "active" (confirmed, not cancelled/inactive/bounced)
- * 2) subscriber appears on the specific MbDD form with active status
- * Fail closed on Kit errors / missing config.
+ * After Zoho verification, activate newsletter membership using write responses
+ * (strongly consistent). Does not re-read list endpoints.
  */
-export async function verifyConfirmedFormMember(env, email) {
+export async function activateConfirmedSubscriber(env, email, firstName, referrer) {
+  if (!env.KIT_API_KEY || !env.KIT_FORM_ID) {
+    return { ok: false, reason: "kit_unconfigured" };
+  }
+
+  let existing;
+  try {
+    existing = await getSubscriberByEmail(env, email);
+  } catch (err) {
+    return { ok: false, reason: err.code || "kit_unavailable" };
+  }
+
+  const priorState = existing ? subscriberState(existing) : "missing";
+
+  if (priorState === "bounced" || priorState === "complained") {
+    return {
+      ok: false,
+      reason: "blocked_state",
+      state: priorState,
+      subscriberId: existing && existing.id
+    };
+  }
+
+  let subscriber;
+  try {
+    if (priorState === "missing") {
+      const created = await createActiveSubscriber(env, email, firstName);
+      subscriber = created.subscriber;
+    } else if (priorState === "active") {
+      if (firstName) {
+        const updated = await createActiveSubscriber(env, email, firstName);
+        subscriber = updated.subscriber || existing;
+      } else {
+        subscriber = existing;
+      }
+    } else {
+      // cancelled or inactive: Kit upsert cannot flip state. Re-add to form
+      // (documented resubscribe path). Prefer strongly consistent GET-by-id
+      // after the form write when we already have an id.
+      if (firstName) {
+        await createActiveSubscriber(env, email, firstName);
+      }
+      subscriber = existing;
+    }
+
+    const formResult = await addSubscriberToForm(env, email, referrer);
+    if (formResult && formResult.subscriber) {
+      subscriber = formResult.subscriber;
+    }
+
+    if (subscriber && subscriber.id && priorState !== "missing" && priorState !== "active") {
+      try {
+        const fresh = await getSubscriberById(env, subscriber.id);
+        if (fresh) subscriber = fresh;
+      } catch (err) {
+        return { ok: false, reason: err.code || "kit_unavailable" };
+      }
+    }
+  } catch (err) {
+    return { ok: false, reason: err.code || "kit_unavailable" };
+  }
+
+  const state = subscriberState(subscriber);
+  if (!subscriber || !subscriber.id) {
+    return { ok: false, reason: "kit_unavailable" };
+  }
+  if (state !== "active") {
+    return {
+      ok: false,
+      reason: priorState === "inactive" ? "inactive_unrecoverable" : "not_active",
+      state: state,
+      subscriberId: subscriber.id
+    };
+  }
+
+  return {
+    ok: true,
+    subscriberId: subscriber.id,
+    state: "active",
+    source: "write_trust"
+  };
+}
+
+/**
+ * Verify access for an existing session or sign-in confirm.
+ * Prefer strongly consistent GET-by-id when kitSubscriberId is known.
+ * Form membership uses D1 grants first; list pagination is fallback only.
+ */
+export async function verifyConfirmedFormMember(env, email, options) {
+  const opts = options || {};
   if (!env.KIT_API_KEY || !env.KIT_FORM_ID) {
     return { ok: false, reason: "kit_unconfigured" };
   }
 
   let subscriber;
   try {
-    subscriber = await getSubscriberByEmail(env, email);
+    if (opts.kitSubscriberId) {
+      subscriber = await getSubscriberById(env, opts.kitSubscriberId);
+    } else {
+      subscriber = await getSubscriberByEmail(env, email);
+    }
   } catch (err) {
     return { ok: false, reason: err.code || "kit_unavailable" };
   }
@@ -134,13 +245,17 @@ export async function verifyConfirmedFormMember(env, email) {
   if (!subscriber) {
     return { ok: false, reason: "not_found" };
   }
-  if (String(subscriber.state).toLowerCase() !== "active") {
+  if (subscriberState(subscriber) !== "active") {
     return {
       ok: false,
       reason: "not_active",
-      state: String(subscriber.state).toLowerCase(),
+      state: subscriberState(subscriber),
       subscriberId: subscriber.id
     };
+  }
+
+  if (opts.hasFormGrant === true) {
+    return { ok: true, subscriberId: subscriber.id, state: "active" };
   }
 
   let onForm;
@@ -162,66 +277,6 @@ export async function verifyConfirmedFormMember(env, email) {
   return { ok: true, subscriberId: subscriber.id, state: "active" };
 }
 
-/**
- * After the reader verifies ownership via our magic link, ensure they are an
- * active MbDD form member. Safe for new, pending, cancelled (with Kit form
- * auto-confirm), and active-but-not-on-form readers. Never creates inactive.
- */
-export async function activateConfirmedSubscriber(env, email, firstName, referrer) {
-  if (!env.KIT_API_KEY || !env.KIT_FORM_ID) {
-    return { ok: false, reason: "kit_unconfigured" };
-  }
-
-  let existing;
-  try {
-    existing = await getSubscriberByEmail(env, email);
-  } catch (err) {
-    return { ok: false, reason: err.code || "kit_unavailable" };
-  }
-
-  const state = existing
-    ? String(existing.state || "").toLowerCase()
-    : "missing";
-
-  // Never demote an active subscriber by recreating them as inactive.
-  if (state === "active") {
-    try {
-      if (firstName) {
-        await createActiveSubscriber(env, email, firstName);
-      }
-      await addSubscriberToForm(env, email, referrer);
-    } catch (err) {
-      return { ok: false, reason: err.code || "kit_unavailable" };
-    }
-    return verifyConfirmedFormMember(env, email);
-  }
-
-  if (state === "missing") {
-    try {
-      await createActiveSubscriber(env, email, firstName);
-      await addSubscriberToForm(env, email, referrer);
-    } catch (err) {
-      return { ok: false, reason: err.code || "kit_unavailable" };
-    }
-    return verifyConfirmedFormMember(env, email);
-  }
-
-  // cancelled / inactive / bounced / complained: Kit will not flip state via
-  // create upsert. Re-adding to the form is the free-plan resubscribe path;
-  // with form auto-confirm ON this can restore active membership without a
-  // second Kit confirmation email.
-  try {
-    if (firstName) {
-      await createActiveSubscriber(env, email, firstName);
-    }
-    await addSubscriberToForm(env, email, referrer);
-  } catch (err) {
-    return { ok: false, reason: err.code || "kit_unavailable" };
-  }
-
-  return verifyConfirmedFormMember(env, email);
-}
-
 /** Classify Kit membership for the unified access request (internal only). */
 export async function classifySubscriber(env, email) {
   if (!env.KIT_API_KEY || !env.KIT_FORM_ID) {
@@ -239,9 +294,20 @@ export async function classifySubscriber(env, email) {
     return { kind: "new" };
   }
 
-  const state = String(subscriber.state || "").toLowerCase();
+  const state = subscriberState(subscriber);
+  if (state === "bounced" || state === "complained") {
+    return {
+      kind: "blocked",
+      state: state,
+      subscriberId: subscriber.id
+    };
+  }
   if (state !== "active") {
-    return { kind: "needs_activation", state: state, subscriberId: subscriber.id };
+    return {
+      kind: "needs_activation",
+      state: state,
+      subscriberId: subscriber.id
+    };
   }
 
   let onForm;

@@ -1,6 +1,6 @@
 /**
  * MbDD gate Worker
- * Kit Free DOI + Zoho Mail EU magic links + D1 sessions/files.
+ * Kit Free newsletter + Zoho Mail EU magic links + D1 sessions/files.
  * Mode & Innovation Tax Tool panel/app and gated binaries load from private D1.
  * Legacy 72-hour unauthenticated download routes are removed.
  */
@@ -17,13 +17,14 @@ import {
 import {
   consumeLoginToken,
   createLoginToken,
-  createSession,
+  grantAccessAndCreateSession,
   requireAuthenticatedSession,
   revokeSession,
   revokeSessionsForEmail
 } from "./auth.js";
 import { corsPreflight, html, json, withCors } from "./cors.js";
 import { isValidEmail, normaliseEmail, nowSeconds } from "./crypto.js";
+import { getMembershipGrant } from "./grants.js";
 import {
   activateConfirmedSubscriber,
   classifySubscriber,
@@ -164,6 +165,17 @@ async function handleAccessRequest(request, env, url) {
   const db = requireDb(env);
   const ip = clientIp(request);
 
+  // IP rate limit before body validation (abuse protection).
+  const ipLimit = await checkRateLimit(
+    db,
+    "access:ip:" + ip,
+    Number(env.RATE_LIMIT_SUBSCRIBE_PER_IP || 20),
+    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
+  );
+  if (!ipLimit.ok) {
+    return json({ message: GENERIC_ACCESS }, 200);
+  }
+
   let body;
   try {
     body = await request.json();
@@ -186,19 +198,13 @@ async function handleAccessRequest(request, env, url) {
     );
   }
 
-  const ipLimit = await checkRateLimit(
-    db,
-    "access:ip:" + ip,
-    Number(env.RATE_LIMIT_SUBSCRIBE_PER_IP || 20),
-    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
-  );
   const emailLimit = await checkRateLimit(
     db,
     "access:email:" + email,
     Number(env.RATE_LIMIT_LOGIN_PER_EMAIL || 5),
     Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
   );
-  if (!ipLimit.ok || !emailLimit.ok) {
+  if (!emailLimit.ok) {
     return json({ message: GENERIC_ACCESS }, 200);
   }
 
@@ -230,6 +236,12 @@ async function handleAccessRequest(request, env, url) {
         503
       );
     }
+    return json({ message: GENERIC_ACCESS }, 200);
+  }
+
+  // Bounced / complained cannot be reactivated via Kit. Stay generic and silent.
+  if (classified.kind === "blocked") {
+    await revokeSessionsForEmail(db, env, email);
     return json({ message: GENERIC_ACCESS }, 200);
   }
 
@@ -326,13 +338,19 @@ async function handleLoginConfirm(request, env) {
       consumed.referrer || "https://mbddbook.com/tool/"
     );
   } else {
-    membership = await verifyConfirmedFormMember(env, consumed.email);
+    const existingGrant = await getMembershipGrant(db, env, consumed.email);
+    membership = await verifyConfirmedFormMember(env, consumed.email, {
+      kitSubscriberId: existingGrant && existingGrant.kitSubscriberId,
+      hasFormGrant: !!(
+        existingGrant &&
+        String(existingGrant.formId) === String(env.KIT_FORM_ID)
+      )
+    });
   }
 
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, consumed.email);
-    const message =
-      "We could not confirm an active newsletter subscription for this email address. Please submit the form again on the MbDD Tool page, tick the consent box, and use the fresh link we email you.";
+    const message = confirmFailureMessage(membership.reason);
     if (format === "redirect") {
       return html(
         renderLoginPage({
@@ -346,7 +364,25 @@ async function handleLoginConfirm(request, env) {
     return json({ error: message }, 403);
   }
 
-  const session = await createSession(db, env, consumed.email);
+  let session;
+  try {
+    session = await grantAccessAndCreateSession(
+      db,
+      env,
+      consumed.email,
+      membership.subscriberId
+    );
+  } catch (err) {
+    console.error("session create failed", err && err.code ? err.code : "error");
+    return json(
+      {
+        error:
+          "We could not complete sign-in right now. Please request a fresh access link in a moment."
+      },
+      503
+    );
+  }
+
   const site = env.SITE_ORIGIN || "https://mbddbook.com";
   if (format === "redirect") {
     const dest =
@@ -364,6 +400,16 @@ async function handleLoginConfirm(request, env) {
     expires_at: session.expiresAt,
     email: session.email
   });
+}
+
+function confirmFailureMessage(reason) {
+  if (reason === "blocked_state") {
+    return "We could not activate this email address for the newsletter. Please email mbdd@bisonel.com and we will help.";
+  }
+  if (reason === "inactive_unrecoverable") {
+    return "This email address still needs a manual confirmation in our newsletter system. Please email mbdd@bisonel.com and we will help. Submitting the form again will not complete activation by itself.";
+  }
+  return "We could not confirm an active newsletter subscription for this email address. Please request a fresh access link on the MbDD Tool page, or email mbdd@bisonel.com if the problem continues.";
 }
 
 async function handleLogout(request, env) {

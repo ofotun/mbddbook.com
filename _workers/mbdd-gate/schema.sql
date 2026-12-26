@@ -3,6 +3,7 @@
 --   migrations/001_asset_version_and_downloads.sql
 --   migrations/002_safe_asset_replacement.sql
 --   migrations/003_login_token_purpose.sql
+--   migrations/004_membership_grants.sql
 
 CREATE TABLE IF NOT EXISTS login_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -25,8 +26,20 @@ CREATE TABLE IF NOT EXISTS sessions (
   email_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
-  revoked_at INTEGER
+  revoked_at INTEGER,
+  kit_subscriber_id INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS membership_grants (
+  email_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  kit_subscriber_id INTEGER NOT NULL,
+  form_id TEXT NOT NULL,
+  granted_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_membership_grants_subscriber
+  ON membership_grants(kit_subscriber_id);
 
 CREATE INDEX IF NOT EXISTS idx_sessions_email_hash ON sessions(email_hash);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);

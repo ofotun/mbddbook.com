@@ -5,6 +5,11 @@ import {
   nowSeconds,
   randomToken
 } from "./crypto.js";
+import {
+  getMembershipGrant,
+  revokeMembershipGrant,
+  upsertMembershipGrant
+} from "./grants.js";
 import { verifyConfirmedFormMember } from "./kit.js";
 
 /**
@@ -84,20 +89,36 @@ export async function consumeLoginToken(db, env, rawToken) {
   };
 }
 
-export async function createSession(db, env, email) {
+export async function createSession(db, env, email, options) {
+  const opts = options || {};
   const raw = randomToken(32);
   const sessionHash = await hashToken(raw, env.TOKEN_PEPPER);
   const emailNorm = normaliseEmail(email);
   const emailHash = await hashEmail(emailNorm, env.TOKEN_PEPPER);
   const ttl = Number(env.SESSION_TTL_SECONDS || 43200);
   const now = nowSeconds();
+  const kitSubscriberId =
+    opts.kitSubscriberId != null ? Number(opts.kitSubscriberId) : null;
   await db
     .prepare(
-      "INSERT INTO sessions (session_hash, email, email_hash, expires_at, created_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO sessions (session_hash, email, email_hash, expires_at, created_at, revoked_at, kit_subscriber_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
     )
-    .bind(sessionHash, emailNorm, emailHash, now + ttl, now, null)
+    .bind(
+      sessionHash,
+      emailNorm,
+      emailHash,
+      now + ttl,
+      now,
+      null,
+      kitSubscriberId
+    )
     .run();
-  return { sessionToken: raw, expiresAt: now + ttl, email: emailNorm };
+  return {
+    sessionToken: raw,
+    expiresAt: now + ttl,
+    email: emailNorm,
+    kitSubscriberId: kitSubscriberId
+  };
 }
 
 export async function revokeSessionsForEmail(db, env, email) {
@@ -115,6 +136,7 @@ export async function revokeSessionsForEmail(db, env, email) {
     )
     .bind(now, emailHash)
     .run();
+  await revokeMembershipGrant(db, env, email);
 }
 
 export async function revokeSession(db, env, rawSession) {
@@ -130,7 +152,18 @@ export async function revokeSession(db, env, rawSession) {
 }
 
 /**
+ * Record a local form grant after a successful Kit write, then open a session.
+ * Avoids eventually consistent list reads for newly confirmed readers.
+ */
+export async function grantAccessAndCreateSession(db, env, email, kitSubscriberId) {
+  await upsertMembershipGrant(db, env, email, kitSubscriberId);
+  return createSession(db, env, email, { kitSubscriberId: kitSubscriberId });
+}
+
+/**
  * Validate bearer session and re-check Kit membership on every protected call.
+ * Uses strongly consistent GET /subscribers/:id when the session stores an id.
+ * Form membership prefers the D1 grant recorded at activation.
  * Fail closed if Kit is unavailable or subscriber is no longer eligible.
  */
 export async function requireAuthenticatedSession(db, env, request, kitVerify) {
@@ -153,7 +186,7 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
   const now = nowSeconds();
   const row = await db
     .prepare(
-      "SELECT email, expires_at, revoked_at FROM sessions WHERE session_hash = ?"
+      "SELECT email, expires_at, revoked_at, kit_subscriber_id FROM sessions WHERE session_hash = ?"
     )
     .bind(sessionHash)
     .first();
@@ -164,7 +197,19 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
     return { ok: false, status: 401, reason: "expired_session" };
   }
 
-  const membership = await verify(env, row.email);
+  const grant = await getMembershipGrant(db, env, row.email);
+  const kitSubscriberId =
+    row.kit_subscriber_id != null
+      ? Number(row.kit_subscriber_id)
+      : grant && grant.kitSubscriberId;
+
+  const membership = await verify(env, row.email, {
+    kitSubscriberId: kitSubscriberId || null,
+    hasFormGrant: !!(
+      grant &&
+      String(grant.formId) === String(env.KIT_FORM_ID)
+    )
+  });
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, row.email);
     if (
@@ -177,5 +222,19 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
     return { ok: false, status: 403, reason: "not_eligible" };
   }
 
-  return { ok: true, email: row.email, sessionToken: rawSession };
+  // Backfill grant/session id for older sessions that still pass list checks.
+  if (membership.subscriberId && !grant) {
+    try {
+      await upsertMembershipGrant(db, env, row.email, membership.subscriberId);
+    } catch (err) {
+      /* non-fatal: access already verified */
+    }
+  }
+
+  return {
+    ok: true,
+    email: row.email,
+    sessionToken: rawSession,
+    kitSubscriberId: membership.subscriberId || kitSubscriberId || null
+  };
 }

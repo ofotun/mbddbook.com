@@ -26,6 +26,7 @@ import {
   consumeLoginToken,
   createLoginToken,
   createSession,
+  grantAccessAndCreateSession,
   requireAuthenticatedSession,
   revokeSessionsForEmail
 } from "../src/auth.js";
@@ -35,6 +36,7 @@ import {
   activateConfirmedSubscriber,
   classifySubscriber,
   createActiveSubscriber,
+  getSubscriberById,
   verifyConfirmedFormMember
 } from "../src/kit.js";
 import { clearZohoTokenCache, sendSignInEmail } from "../src/zoho.js";
@@ -88,49 +90,46 @@ function jsonResponse(data, status) {
   };
 }
 
-test("activateConfirmedSubscriber creates active then adds to form for new readers", async function () {
+test("activateConfirmedSubscriber trusts write responses without list re-read", async function () {
   const calls = [];
   globalThis.fetch = mockKit({
     "GET /subscribers?email_address=leader%40example.com&status=all&per_page=1&slim=true":
       function () {
         calls.push("lookup");
-        if (calls.filter(function (c) {
-          return c === "lookup";
-        }).length === 1) {
-          return jsonResponse({ subscribers: [] }, 200);
-        }
-        return jsonResponse(
-          {
-            subscribers: [
-              {
-                id: 1,
-                email_address: "leader@example.com",
-                state: "active"
-              }
-            ]
-          },
-          200
-        );
+        return jsonResponse({ subscribers: [] }, 200);
       },
     "POST /subscribers": function (options) {
       const body = JSON.parse(options.body);
       calls.push(["create", body]);
       assert.equal(body.state, "active");
-      return jsonResponse({ subscriber: { id: 1, state: "active" } }, 201);
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 1,
+            email_address: "leader@example.com",
+            state: "active"
+          }
+        },
+        201
+      );
     },
     "POST /forms/12345/subscribers": function (options) {
       const body = JSON.parse(options.body);
       calls.push(["form", body]);
-      return jsonResponse({ subscriber: { id: 1 } }, 201);
-    },
-    "GET /forms/12345/subscribers": function () {
       return jsonResponse(
         {
-          subscribers: [{ email_address: "leader@example.com" }],
-          pagination: { has_next_page: false }
+          subscriber: {
+            id: 1,
+            email_address: "leader@example.com",
+            state: "active",
+            added_at: "2026-01-01T00:00:00Z"
+          }
         },
-        200
+        201
       );
+    },
+    "GET /forms/12345/subscribers": function () {
+      throw new Error("must not re-read form list after activate writes");
     }
   });
 
@@ -141,9 +140,11 @@ test("activateConfirmedSubscriber creates active then adds to form for new reade
     "https://mbddbook.com/tool/"
   );
   assert.equal(result.ok, true);
-  assert.ok(calls.some(function (c) {
-    return Array.isArray(c) && c[0] === "create" && c[1].state === "active";
-  }));
+  assert.equal(result.subscriberId, 1);
+  assert.equal(result.source, "write_trust");
+  assert.equal(calls.filter(function (c) {
+    return c === "lookup";
+  }).length, 1);
 });
 
 test("createActiveSubscriber never creates inactive", async function () {
@@ -604,7 +605,7 @@ test("access request for pending inactive readers uses activate purpose", async 
   assert.equal(db._tables.login_tokens[0].purpose, "activate");
 });
 
-test("login confirm activates new subscriber then creates session", async function () {
+test("login confirm activates new subscriber then creates session and grant", async function () {
   const db = createMemoryDb();
   const env = envBase({ DB: db });
   const email = "new@gmail.com";
@@ -614,38 +615,41 @@ test("login confirm activates new subscriber then creates session", async functi
     referrer: "https://mbddbook.com/tool/"
   });
 
-  let lookups = 0;
   globalThis.fetch = mockKit({
     "GET /subscribers?email_address=new%40gmail.com&status=all&per_page=1&slim=true":
       function () {
-        lookups += 1;
-        if (lookups === 1) {
-          return jsonResponse({ subscribers: [] }, 200);
-        }
-        return jsonResponse(
-          {
-            subscribers: [{ id: 11, email_address: email, state: "active" }]
-          },
-          200
-        );
+        return jsonResponse({ subscribers: [] }, 200);
       },
     "POST /subscribers": function (options) {
       const body = JSON.parse(options.body);
       assert.equal(body.state, "active");
       assert.equal(body.first_name, "New");
-      return jsonResponse({ subscriber: { id: 11, state: "active" } }, 201);
-    },
-    "POST /forms/12345/subscribers": function () {
-      return jsonResponse({ subscriber: { id: 11 } }, 201);
-    },
-    "GET /forms/12345/subscribers": function () {
       return jsonResponse(
         {
-          subscribers: [{ email_address: email }],
-          pagination: { has_next_page: false }
+          subscriber: {
+            id: 11,
+            email_address: email,
+            state: "active"
+          }
         },
-        200
+        201
       );
+    },
+    "POST /forms/12345/subscribers": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 11,
+            email_address: email,
+            state: "active",
+            added_at: "2026-01-01T00:00:00Z"
+          }
+        },
+        201
+      );
+    },
+    "GET /forms/12345/subscribers": function () {
+      throw new Error("must not depend on form list after activate");
     }
   });
 
@@ -668,6 +672,9 @@ test("login confirm activates new subscriber then creates session", async functi
   assert.equal(data.status, "signed_in");
   assert.equal(data.email, email);
   assert.equal(db._tables.sessions.length, 1);
+  assert.equal(db._tables.sessions[0].kit_subscriber_id, 11);
+  assert.equal(db._tables.membership_grants.length, 1);
+  assert.equal(db._tables.membership_grants[0].kit_subscriber_id, 11);
 });
 
 test("login confirm for signin purpose does not recreate Kit subscriber as inactive", async function () {
@@ -723,6 +730,310 @@ test("login confirm for signin purpose does not recreate Kit subscriber as inact
   );
   assert.equal(res.status, 200);
   assert.equal(kitCalls.includes("create"), false);
+  assert.equal(db._tables.membership_grants.length, 1);
+});
+
+test("session survives delayed Kit list reads using grant and GET by id", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  const email = "fresh@gmail.com";
+  const session = await grantAccessAndCreateSession(db, env, email, 42);
+  let listHits = 0;
+
+  globalThis.fetch = mockKit({
+    "GET /subscribers/42": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 42,
+            email_address: email,
+            state: "active"
+          }
+        },
+        200
+      );
+    },
+    "GET /subscribers?email_address=": function () {
+      listHits += 1;
+      return jsonResponse({ subscribers: [] }, 200);
+    },
+    "GET /forms/12345/subscribers": function () {
+      listHits += 1;
+      return jsonResponse(
+        { subscribers: [], pagination: { has_next_page: false } },
+        200
+      );
+    }
+  });
+
+  const auth = await requireAuthenticatedSession(db, env, {
+    headers: {
+      get: function (name) {
+        if (name === "Authorization") return "Bearer " + session.sessionToken;
+        return null;
+      }
+    }
+  });
+  assert.equal(auth.ok, true);
+  assert.equal(auth.email, email);
+  assert.equal(listHits, 0);
+});
+
+test("unsubscribe via strongly consistent GET by id revokes session and grant", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  const email = "leaving@example.com";
+  const session = await grantAccessAndCreateSession(db, env, email, 77);
+  assert.equal(db._tables.membership_grants.length, 1);
+
+  globalThis.fetch = mockKit({
+    "GET /subscribers/77": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 77,
+            email_address: email,
+            state: "cancelled"
+          }
+        },
+        200
+      );
+    }
+  });
+
+  const auth = await requireAuthenticatedSession(db, env, {
+    headers: {
+      get: function (name) {
+        if (name === "Authorization") return "Bearer " + session.sessionToken;
+        return null;
+      }
+    }
+  });
+  assert.equal(auth.ok, false);
+  assert.equal(auth.status, 403);
+  assert.ok(db._tables.sessions[0].revoked_at);
+  assert.equal(db._tables.membership_grants.length, 0);
+});
+
+test("cancelled reader can reactivate through form add write response", async function () {
+  globalThis.fetch = mockKit({
+    "GET /subscribers?email_address=back%40example.com&status=all&per_page=1&slim=true":
+      function () {
+        return jsonResponse(
+          {
+            subscribers: [
+              {
+                id: 55,
+                email_address: "back@example.com",
+                state: "cancelled"
+              }
+            ]
+          },
+          200
+        );
+      },
+    "POST /subscribers": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 55,
+            email_address: "back@example.com",
+            state: "cancelled"
+          }
+        },
+        200
+      );
+    },
+    "POST /forms/12345/subscribers": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 55,
+            email_address: "back@example.com",
+            state: "active",
+            added_at: "2026-01-01T00:00:00Z"
+          }
+        },
+        201
+      );
+    },
+    "GET /subscribers/55": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 55,
+            email_address: "back@example.com",
+            state: "active"
+          }
+        },
+        200
+      );
+    }
+  });
+
+  const result = await activateConfirmedSubscriber(
+    envBase(),
+    "back@example.com",
+    "Back",
+    "https://mbddbook.com/tool/"
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.subscriberId, 55);
+});
+
+test("inactive unrecoverable readers are not told to resubmit a doomed loop", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  const email = "stuck@example.com";
+  const created = await createLoginToken(db, env, email, {
+    firstName: "Stuck",
+    purpose: "activate"
+  });
+
+  globalThis.fetch = mockKit({
+    "GET /subscribers?email_address=stuck%40example.com&status=all&per_page=1&slim=true":
+      function () {
+        return jsonResponse(
+          {
+            subscribers: [
+              { id: 66, email_address: email, state: "inactive" }
+            ]
+          },
+          200
+        );
+      },
+    "POST /subscribers": function () {
+      return jsonResponse(
+        {
+          subscriber: { id: 66, email_address: email, state: "inactive" }
+        },
+        200
+      );
+    },
+    "POST /forms/12345/subscribers": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 66,
+            email_address: email,
+            state: "inactive",
+            added_at: "2026-01-01T00:00:00Z"
+          }
+        },
+        200
+      );
+    },
+    "GET /subscribers/66": function () {
+      return jsonResponse(
+        {
+          subscriber: { id: 66, email_address: email, state: "inactive" }
+        },
+        200
+      );
+    }
+  });
+
+  const res = await __test.handleLoginConfirm(
+    {
+      headers: {
+        get: function (name) {
+          if (name === "Content-Type") return "application/json";
+          return null;
+        }
+      },
+      json: async function () {
+        return { token: created.rawToken, format: "json" };
+      }
+    },
+    env
+  );
+  assert.equal(res.status, 403);
+  const data = await res.json();
+  assert.match(data.error, /mbdd@bisonel\.com/);
+  assert.equal(/submit the form again/i.test(data.error), false);
+});
+
+test("bounced addresses are classified blocked and access request sends no email", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  clearZohoTokenCache();
+  let zohoHits = 0;
+
+  globalThis.fetch = async function (url) {
+    const full = String(url);
+    if (full.includes("accounts.zoho.eu") || full.includes("mail.zoho.eu")) {
+      zohoHits += 1;
+      return jsonResponse({ access_token: "atok", expires_in: 3600 }, 200);
+    }
+    if (full.includes("email_address=bounce%40example.com")) {
+      return jsonResponse(
+        {
+          subscribers: [
+            {
+              id: 88,
+              email_address: "bounce@example.com",
+              state: "bounced"
+            }
+          ]
+        },
+        200
+      );
+    }
+    throw new Error("unexpected " + full);
+  };
+
+  assert.equal(
+    (await classifySubscriber(env, "bounce@example.com")).kind,
+    "blocked"
+  );
+
+  const res = await __test.handleAccessRequest(
+    jsonRequest({
+      email: "bounce@example.com",
+      first_name: "Bo",
+      consent: true
+    }),
+    env,
+    new URL("https://mbdd-gate.example.workers.dev/api/access/request")
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).message, __test.GENERIC_ACCESS);
+  assert.equal(db._tables.login_tokens.length, 0);
+  assert.equal(zohoHits, 0);
+});
+
+test("getSubscriberById is used for strong consistency checks", async function () {
+  globalThis.fetch = mockKit({
+    "GET /subscribers/99": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 99,
+            email_address: "id@example.com",
+            state: "active"
+          }
+        },
+        200
+      );
+    }
+  });
+  const sub = await getSubscriberById(envBase(), 99);
+  assert.equal(sub.id, 99);
+  assert.equal(sub.state, "active");
+});
+
+test("IP rate limit runs before body validation", async function () {
+  const src = readFileSync(
+    fileURLToPath(new URL("../src/index.js", import.meta.url)),
+    "utf8"
+  );
+  const accessFn = src.slice(src.indexOf("async function handleAccessRequest"));
+  const ipLimitAt = accessFn.indexOf('checkRateLimit(\n    db,\n    "access:ip:"');
+  const bodyAt = accessFn.indexOf("await request.json()");
+  const validateAt = accessFn.indexOf("!isValidEmail(email)");
+  assert.ok(ipLimitAt > 0);
+  assert.ok(bodyAt > ipLimitAt);
+  assert.ok(validateAt > bodyAt);
 });
 
 test("login link expires after TTL", async function () {
@@ -1121,6 +1432,14 @@ test("e2e download records and names the exact version served during replacement
           200
         );
       },
+    "GET /subscribers/1": function () {
+      return jsonResponse(
+        {
+          subscriber: { id: 1, email_address: email, state: "active" }
+        },
+        200
+      );
+    },
     "GET /forms/12345/subscribers": function () {
       return jsonResponse(
         {

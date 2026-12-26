@@ -96,26 +96,41 @@ cd _workers/mbdd-gate
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/003_login_token_purpose.sql
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/004_membership_grants.sql
 ```
 
 - `001` adds `version` / `display_label` on legacy `assets` plus `download_events`.
 - `002` adds `asset_contents`, `asset_content_chunks`, and `asset_live`, then copies existing rows so current files keep working. It does not delete legacy tables.
 - `003` adds `first_name`, `purpose`, and `referrer` on `login_tokens` for one-step verify-and-sign-in.
+- `004` adds `membership_grants` and `sessions.kit_subscriber_id` so access does not depend on eventually consistent Kit list reads right after create.
 
 If a statement fails because a column or table already exists, skip that step and continue. Existing assets, tokens and sessions are preserved. Chunk SQL stays under the 100,000-byte statement limit (40,000-byte raw chunks).
 
 ## Kit subscription after verified access link
 
-Kit Free cannot change an existing subscriber's `state` via API upsert. Creating as `inactive` plus form double opt-in would send a second Kit confirmation email. The reliable free-plan path:
+Kit Free cannot change an existing subscriber's `state` via API upsert. List endpoints are eventually consistent (median ~30 seconds, up to 5 minutes); write responses and `GET /v4/subscribers/:id` are strongly consistent.
+
+Reliable free-plan path:
 
 1. Do **not** create a Kit subscriber on form submit.
 2. Email one Zoho access link (single-use, 15 minutes).
-3. On confirm: `POST /v4/subscribers` with `state: "active"` (new readers only; never recreate actives as inactive), then `POST /v4/forms/{KIT_FORM_ID}/subscribers`.
-4. Create the session only after Kit membership verifies as active + on form.
+3. On confirm: `POST /v4/subscribers` with `state: "active"` for new readers (never recreate actives as inactive), then `POST /v4/forms/{KIT_FORM_ID}/subscribers`.
+4. Trust those write responses (do not re-query list endpoints). Store a D1 `membership_grants` row and open a session with `kit_subscriber_id`.
+5. Ongoing session checks use `GET /v4/subscribers/:id`. If state is no longer `active` (unsubscribe), revoke the session and grant.
 
-**Required Kit form setting:** turn **Auto-confirm new subscribers ON** (or turn confirmation email OFF) on form `10384909`, so cancelled readers who opt in again are not sent a second Kit email when re-added to the form. Legacy inactive (unconfirmed) profiles cannot be flipped to active via API; confirm them once in the Kit UI or ask them to re-submit after auto-confirm is on.
+**Cancelled** readers: Kit's documented resubscribe path is adding them to a form again after explicit consent. With confirmation email off on this form, that can restore `active` without a second Kit email.
 
-Form membership paginates `GET /v4/forms/{id}/subscribers` (`per_page=1000`, cursor). Fail closed on Kit errors.
+**Inactive** (legacy unconfirmed) readers already on the form may not receive another Kit incentive email, and the API cannot flip their state. The Worker tells them to email `mbdd@bisonel.com` rather than looping them through the form.
+
+**Bounced / complained:** never reactivated; access request stays generic and sends no link.
+
+### Required Kit form settings (form `10384909`)
+
+1. Turn **Send confirmation email OFF**. Kit still sends its confirmation email for API-created active subscribers when this stays on, which would be a second email after Zoho.
+2. Do **not** embed or publish this form on other public pages without DOI. Our Worker is the only intake; Zoho verification is the email ownership check.
+3. Auto-confirm alone is not enough: with Send confirmation still on, Kit can still email a confirmation message.
+
+Form membership list pagination remains a fallback for older sessions without a grant. Fail closed on Kit errors.
 
 Kit reply / public contact: **mbdd@bisonel.com**. Display name **MbDD**. Kit send-from may still use the mailbox Zoho/Kit can deliver from until the alias is allowed as From.
 
@@ -139,9 +154,9 @@ Exposed response headers (for download filename/version UI): `Content-Dispositio
 
 ### 1. Kit (Free)
 
-1. Weekly MbDD Newsletter form; **auto-confirm ON** (or confirmation email OFF) so our Zoho access link is the only verification email; reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
-2. Kit v4 API key; Form ID `10384909` (already stored as Worker secret; public `js/kit-config.js` matches).
-3. Apply D1 migration `003_login_token_purpose.sql` before deploying the one-step Worker.
+1. Weekly MbDD Newsletter form `10384909`: **Send confirmation email OFF**. Do not embed this form publicly without DOI. Reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
+2. Kit v4 API key; Form ID already stored as Worker secret; public `js/kit-config.js` matches.
+3. Apply D1 migrations `003_login_token_purpose.sql` and `004_membership_grants.sql` before deploying the one-step Worker.
 
 ### 2. Zoho Mail EU
 
@@ -157,6 +172,7 @@ npx wrangler d1 execute mbdd-gate --remote --file=./schema.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/003_login_token_purpose.sql
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/004_membership_grants.sql
 npx wrangler secret put KIT_API_KEY
 # KIT_FORM_ID and TOKEN_PEPPER already saved
 npx wrangler secret put ZOHO_CLIENT_ID
