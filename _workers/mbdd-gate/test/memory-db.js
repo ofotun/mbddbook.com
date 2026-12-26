@@ -47,7 +47,15 @@ function runFirst(sql, args, tables) {
       }) || null
     );
   }
-  if (sql.startsWith("SELECT email, expires_at, consumed_at FROM login_tokens")) {
+  if (
+    sql.startsWith("SELECT email, expires_at, consumed_at FROM login_tokens") ||
+    sql.startsWith(
+      "SELECT email, expires_at, consumed_at, first_name, purpose FROM login_tokens"
+    ) ||
+    sql.startsWith(
+      "SELECT email, expires_at, consumed_at, first_name, purpose, referrer FROM login_tokens"
+    )
+  ) {
     return (
       tables.login_tokens.find(function (r) {
         return r.token_hash === args[0];
@@ -139,7 +147,10 @@ function runExec(sql, args, tables) {
       email_hash: args[2],
       expires_at: args[3],
       consumed_at: args[4],
-      created_at: args[5]
+      created_at: args[5],
+      first_name: args.length > 6 ? args[6] : null,
+      purpose: args.length > 7 ? args[7] : "signin",
+      referrer: args.length > 8 ? args[8] : null
     });
     changes = 1;
   } else if (sql.startsWith("UPDATE login_tokens SET consumed_at = ? WHERE token_hash")) {

@@ -2,12 +2,12 @@
 
 Cloudflare Worker for MbDD subscriber access on the **free** Cloudflare plan:
 
-- Kit Free newsletter (double opt-in) under **Bisonel Ltd**
-- Passwordless sign-in links via **Zoho Mail EU**
+- Kit Free newsletter under **Bisonel Ltd** (subscription activated after our verified access link)
+- Passwordless access links via **Zoho Mail EU** (one email confirms address and signs in)
 - Sessions, rate limits, download records, and private file chunks in **Cloudflare D1**
 - Live `workers.dev` URL: `workers_dev = true` and `preview_urls = false` in `wrangler.toml` (public URL `https://mbdd-gate.bisonel.workers.dev`; no custom DNS)
 
-Public GitHub Pages only shows subscription and sign-in at `/tool/`. The Mode and Innovation Tax Tool (MbDD Tool), Book Preview, and sample templates are served from this Worker after a confirmed subscription and signed-in session.
+Public GitHub Pages shows a single access form at `/tool/` (email, first name, consent). The Mode and Innovation Tax Tool (MbDD Tool), Book Preview, and sample templates are served from this Worker after the reader clicks the access link and a session is created.
 
 This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish it. Do not add `.nojekyll` back, or the Worker tree becomes public again.
 
@@ -24,10 +24,11 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/api/subscribe` | none | Kit DOI subscribe. Generic response. |
-| `POST` | `/api/login/request` | none | If active + on form, email Zoho magic link. |
+| `POST` | `/api/access/request` | none | One-step access. Requires email, first name, consent. Emails Zoho magic link. Generic response. |
+| `POST` | `/api/subscribe` | none | Alias of `/api/access/request` (legacy). |
+| `POST` | `/api/login/request` | none | Alias of `/api/access/request` (legacy). |
 | `GET` | `/login?token=` | none | Confirmation page only. Does **not** consume the token. |
-| `POST` | `/api/login/confirm` | none | Consumes token; creates session; redirects to `/tool/#access_token=...`. |
+| `POST` | `/api/login/confirm` | none | Consumes token; activates Kit subscription if needed; creates session; redirects to `/tool/#access_token=...`. |
 | `POST` | `/api/logout` | bearer | Revokes session. |
 | `GET` | `/api/session` | bearer | Re-checks Kit; returns Book Preview version meta. Fail closed. |
 | `GET` | `/api/tool/panel` | bearer | Private tool HTML from D1. |
@@ -94,17 +95,25 @@ Apply in order on the already-created `mbdd-gate` database:
 cd _workers/mbdd-gate
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/003_login_token_purpose.sql
 ```
 
 - `001` adds `version` / `display_label` on legacy `assets` plus `download_events`.
 - `002` adds `asset_contents`, `asset_content_chunks`, and `asset_live`, then copies existing rows so current files keep working. It does not delete legacy tables.
+- `003` adds `first_name`, `purpose`, and `referrer` on `login_tokens` for one-step verify-and-sign-in.
 
 If a statement fails because a column or table already exists, skip that step and continue. Existing assets, tokens and sessions are preserved. Chunk SQL stays under the 100,000-byte statement limit (40,000-byte raw chunks).
 
-## Kit double opt-in
+## Kit subscription after verified access link
 
-1. `POST /v4/subscribers` with `state: "inactive"`
-2. `POST /v4/forms/{KIT_FORM_ID}/subscribers`
+Kit Free cannot change an existing subscriber's `state` via API upsert. Creating as `inactive` plus form double opt-in would send a second Kit confirmation email. The reliable free-plan path:
+
+1. Do **not** create a Kit subscriber on form submit.
+2. Email one Zoho access link (single-use, 15 minutes).
+3. On confirm: `POST /v4/subscribers` with `state: "active"` (new readers only; never recreate actives as inactive), then `POST /v4/forms/{KIT_FORM_ID}/subscribers`.
+4. Create the session only after Kit membership verifies as active + on form.
+
+**Required Kit form setting:** turn **Auto-confirm new subscribers ON** (or turn confirmation email OFF) on form `10384909`, so cancelled readers who opt in again are not sent a second Kit email when re-added to the form. Legacy inactive (unconfirmed) profiles cannot be flipped to active via API; confirm them once in the Kit UI or ask them to re-submit after auto-confirm is on.
 
 Form membership paginates `GET /v4/forms/{id}/subscribers` (`per_page=1000`, cursor). Fail closed on Kit errors.
 
@@ -130,8 +139,9 @@ Exposed response headers (for download filename/version UI): `Content-Dispositio
 
 ### 1. Kit (Free)
 
-1. Weekly MbDD Newsletter form; confirmation ON; auto-confirm OFF; reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
+1. Weekly MbDD Newsletter form; **auto-confirm ON** (or confirmation email OFF) so our Zoho access link is the only verification email; reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
 2. Kit v4 API key; Form ID `10384909` (already stored as Worker secret; public `js/kit-config.js` matches).
+3. Apply D1 migration `003_login_token_purpose.sql` before deploying the one-step Worker.
 
 ### 2. Zoho Mail EU
 
@@ -146,6 +156,7 @@ npx wrangler d1 execute mbdd-gate --remote --file=./schema.sql
 # or, for an existing DB with data, apply migrations in order:
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/001_asset_version_and_downloads.sql
 npx wrangler d1 execute mbdd-gate --remote --file=./migrations/002_safe_asset_replacement.sql
+npx wrangler d1 execute mbdd-gate --remote --file=./migrations/003_login_token_purpose.sql
 npx wrangler secret put KIT_API_KEY
 # KIT_FORM_ID and TOKEN_PEPPER already saved
 npx wrangler secret put ZOHO_CLIENT_ID
@@ -195,12 +206,13 @@ PLACEHOLDER_MODE: false,
 
 ### 6. Smoke test
 
-1. Subscribe; confirm Kit email.
-2. Request sign-in; confirm on the page.
+1. Submit the one-step form (personal email ok); open the Zoho access link; confirm on the page.
+2. Confirm Kit shows the subscriber as active on the MbDD form (without a separate Kit confirmation email).
 3. Download Book Preview; confirm filename includes the version; confirm a download record exists.
 4. Run the MbDD Tool.
 5. Sign out; confirm the tool UI clears.
-6. Unsubscribe; access fails closed.
+6. Submit again as a returning subscriber; receive a sign-in link and open resources.
+7. Unsubscribe in Kit; access fails closed until they opt in again via the form.
 
 ## Local tests
 

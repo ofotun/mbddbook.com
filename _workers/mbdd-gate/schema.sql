@@ -2,6 +2,7 @@
 -- For an existing database, apply migrations in order:
 --   migrations/001_asset_version_and_downloads.sql
 --   migrations/002_safe_asset_replacement.sql
+--   migrations/003_login_token_purpose.sql
 
 CREATE TABLE IF NOT EXISTS login_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -9,7 +10,10 @@ CREATE TABLE IF NOT EXISTS login_tokens (
   email_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   consumed_at INTEGER,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  first_name TEXT,
+  purpose TEXT,
+  referrer TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_login_tokens_email_hash ON login_tokens(email_hash);

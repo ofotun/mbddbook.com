@@ -190,24 +190,22 @@
               What personal data we collect and which services process it
             </h2>
             <p>
-              <strong>Newsletter subscription (Kit):</strong> When you subscribe
-              to the weekly MbDD Newsletter, we collect your work email address,
-              first name, and explicit UK GDPR consent. Kit processes your
-              subscription using email confirmation (double opt-in). Newsletter
-              and sign-in emails are currently sent from hello@bisonel.com, with
-              replies directed to mbdd@bisonel.com.
-            </p>
-            <p>
-              <strong
-                >Passwordless sign-in and sessions (Cloudflare Workers,
-                Cloudflare D1, and Zoho Mail EU):</strong
+              <strong>Newsletter subscription and access (Kit, Cloudflare
+                Workers, Cloudflare D1, and Zoho Mail EU):</strong
               >
-              When you request access to subscriber resources, we send a
-              single-use sign-in link to your email via Zoho Mail EU. We store
-              only hashed login tokens, hashed session tokens, expiry metadata,
-              and rate-limit counters in Cloudflare D1. While you are signed in,
-              your browser stores a session token in sessionStorage on
-              mbddbook.com (not a third-party tracking cookie).
+              When you request access on the MbDD Tool page, we collect your
+              email address, first name, and explicit UK GDPR consent (the
+              consent box must be ticked). We email you one single-use access
+              link from hello@bisonel.com via Zoho Mail EU. Clicking that link
+              confirms you own the address, activates your weekly MbDD
+              Newsletter subscription in Kit if needed, and signs you in.
+              Existing confirmed subscribers receive a sign-in link only. We
+              store only hashed access tokens, hashed session tokens, expiry
+              metadata, first name and purpose tied to the token, and rate-limit
+              counters in Cloudflare D1. While you are signed in, your browser
+              stores a session token in sessionStorage on mbddbook.com (not a
+              third-party tracking cookie). Replies are directed to
+              mbdd@bisonel.com.
             </p>
             <p>
               <strong>Mode &amp; Innovation Tax Tool answers:</strong> Your
@@ -259,7 +257,7 @@
               suppression lists and legal compliance.
             </p>
             <p>
-              <strong>Sign-in links:</strong> Single-use and expire
+              <strong>Access links:</strong> Single-use and expire
               automatically after 15 minutes.
             </p>
             <p>

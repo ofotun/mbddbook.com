@@ -7,25 +7,43 @@ import {
 } from "./crypto.js";
 import { verifyConfirmedFormMember } from "./kit.js";
 
-export async function createLoginToken(db, env, email) {
+/**
+ * Create a single-use magic-link token.
+ * purpose: "signin" (already confirmed member) or "activate" (verify + subscribe).
+ */
+export async function createLoginToken(db, env, email, options) {
+  const opts = options || {};
   const raw = randomToken(32);
   const tokenHash = await hashToken(raw, env.TOKEN_PEPPER);
   const emailNorm = normaliseEmail(email);
   const emailHash = await hashEmail(emailNorm, env.TOKEN_PEPPER);
   const ttl = Number(env.LOGIN_TTL_SECONDS || 900);
   const now = nowSeconds();
+  const firstName = String(opts.firstName || "").trim() || null;
+  const purpose = opts.purpose === "activate" ? "activate" : "signin";
+  const referrer = String(opts.referrer || "").trim() || null;
   await db
     .prepare(
-      "INSERT INTO login_tokens (token_hash, email, email_hash, expires_at, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO login_tokens (token_hash, email, email_hash, expires_at, consumed_at, created_at, first_name, purpose, referrer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
-    .bind(tokenHash, emailNorm, emailHash, now + ttl, null, now)
+    .bind(
+      tokenHash,
+      emailNorm,
+      emailHash,
+      now + ttl,
+      null,
+      now,
+      firstName,
+      purpose,
+      referrer
+    )
     .run();
-  return { rawToken: raw, expiresAt: now + ttl };
+  return { rawToken: raw, expiresAt: now + ttl, purpose: purpose };
 }
 
 /**
  * Atomically consume a login token (single-use).
- * Returns { ok, email } or { ok:false, reason }.
+ * Returns { ok, email, firstName, purpose } or { ok:false, reason }.
  */
 export async function consumeLoginToken(db, env, rawToken) {
   if (!rawToken) return { ok: false, reason: "missing_token" };
@@ -33,7 +51,7 @@ export async function consumeLoginToken(db, env, rawToken) {
   const now = nowSeconds();
   const row = await db
     .prepare(
-      "SELECT email, expires_at, consumed_at FROM login_tokens WHERE token_hash = ?"
+      "SELECT email, expires_at, consumed_at, first_name, purpose, referrer FROM login_tokens WHERE token_hash = ?"
     )
     .bind(tokenHash)
     .first();
@@ -57,7 +75,13 @@ export async function consumeLoginToken(db, env, rawToken) {
     return { ok: false, reason: "reused_token" };
   }
 
-  return { ok: true, email: row.email };
+  return {
+    ok: true,
+    email: row.email,
+    firstName: row.first_name || "",
+    purpose: row.purpose === "activate" ? "activate" : "signin",
+    referrer: row.referrer || null
+  };
 }
 
 export async function createSession(db, env, email) {
