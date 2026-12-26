@@ -22,12 +22,8 @@
     toggle.setAttribute("aria-label", "Open menu");
   }
 
-  function closeAllSubmenus() {
-    document.querySelectorAll(".nav-item--has-submenu.is-open").forEach(function (item) {
-      item.classList.remove("is-open");
-      var btn = item.querySelector(".nav-submenu-toggle");
-      if (btn) btn.setAttribute("aria-expanded", "false");
-    });
+  function isSubmenuOpen(item) {
+    return Boolean(item && item.classList.contains("is-open"));
   }
 
   function setSubmenuOpen(item, open) {
@@ -35,6 +31,12 @@
     var btn = item.querySelector(".nav-submenu-toggle");
     item.classList.toggle("is-open", open);
     if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function closeAllSubmenus() {
+    document.querySelectorAll(".nav-item--has-submenu").forEach(function (item) {
+      setSubmenuOpen(item, false);
+    });
   }
 
   if (toggle && navList) {
@@ -63,7 +65,7 @@
 
     btn.addEventListener("click", function (event) {
       event.preventDefault();
-      var willOpen = !item.classList.contains("is-open");
+      var willOpen = !isSubmenuOpen(item);
       document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
         if (other !== item) setSubmenuOpen(other, false);
       });
@@ -85,11 +87,17 @@
 
     btn.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
+        if (!isSubmenuOpen(item)) return;
+        event.preventDefault();
+        event.stopPropagation();
         setSubmenuOpen(item, false);
         btn.focus();
       }
       if (event.key === "ArrowDown") {
         event.preventDefault();
+        document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
+          if (other !== item) setSubmenuOpen(other, false);
+        });
         setSubmenuOpen(item, true);
         var first = item.querySelector(".nav-submenu a");
         if (first) first.focus();
@@ -100,6 +108,7 @@
       link.addEventListener("keydown", function (event) {
         if (event.key === "Escape") {
           event.preventDefault();
+          event.stopPropagation();
           setSubmenuOpen(item, false);
           btn.focus();
         }
@@ -115,10 +124,18 @@
   });
 
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") {
-      closeAllSubmenus();
-      closeMobileNav();
+    if (event.key !== "Escape") return;
+    var openItem = document.querySelector(".nav-item--has-submenu.is-open");
+    if (openItem) {
+      var openBtn = openItem.querySelector(".nav-submenu-toggle");
+      setSubmenuOpen(openItem, false);
+      if (openBtn && openItem.contains(document.activeElement)) {
+        openBtn.focus();
+      }
+      event.preventDefault();
+      return;
     }
+    closeMobileNav();
   });
 
   document.querySelectorAll("[data-year]").forEach(function (el) {

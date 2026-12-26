@@ -302,14 +302,13 @@ button:focus-visible {
     opacity: 0;
     visibility: hidden;
     transform: translateY(0.25rem);
+    /* Do not transition visibility: keyboard focus must land on links as soon as .is-open is set. */
     transition:
       opacity 0.2s var(--ease),
-      transform 0.2s var(--ease),
-      visibility 0.2s var(--ease);
+      transform 0.2s var(--ease);
   }
 
-  .nav-item--has-submenu:hover > .nav-submenu,
-  .nav-item--has-submenu:focus-within > .nav-submenu,
+  /* Visibility is JS-driven only so aria-expanded always matches what is shown. */
   .nav-item--has-submenu.is-open > .nav-submenu {
     opacity: 1;
     visibility: visible;

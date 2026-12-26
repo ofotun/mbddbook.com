@@ -933,4 +933,24 @@ test("site header groups tool and templates under Resources", function () {
   assert.match(mainJs, /nav-submenu-toggle/);
   assert.match(mainJs, /ArrowDown/);
   assert.match(mainJs, /Escape/);
+  assert.match(mainJs, /setSubmenuOpen/);
+  assert.match(mainJs, /aria-expanded/);
+  assert.match(mainJs, /mouseenter/);
+  assert.match(mainJs, /mouseleave/);
+
+  const styles = readFileSync(
+    fileURLToPath(new URL("../../../css/styles.css", import.meta.url)),
+    "utf8"
+  );
+  assert.match(styles, /\.nav-item--has-submenu\.is-open\s*>\s*\.nav-submenu/);
+  assert.equal(
+    /\.nav-item--has-submenu:hover\s*>\s*\.nav-submenu/.test(styles),
+    false,
+    "desktop submenu must not open from :hover alone"
+  );
+  assert.equal(
+    /\.nav-item--has-submenu:focus-within\s*>\s*\.nav-submenu/.test(styles),
+    false,
+    "desktop submenu must not open from :focus-within alone"
+  );
 });
