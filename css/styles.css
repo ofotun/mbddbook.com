@@ -698,6 +698,7 @@ h3 {
 
 .contact-channels li {
   border-top: 1px solid var(--line);
+  padding-bottom: 0.85rem;
 }
 
 .contact-channels li:last-child {
@@ -1253,10 +1254,102 @@ h3 {
   margin-bottom: 0.2rem;
 }
 
+.spine-callout {
+  margin: 2rem 0 0;
+  max-width: 38rem;
+  padding: 1.15rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.returning-link {
+  margin-top: 1rem;
+  color: var(--ink-soft);
+  max-width: 38rem;
+}
+
+.confirm-banner {
+  margin: 0 0 1.75rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+  color: var(--accent-hover);
+  font-weight: 500;
+  max-width: 40rem;
+}
+
+.inbox-checklist {
+  margin-top: 1.25rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  max-width: 38rem;
+}
+
+.inbox-checklist h4 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.35rem;
+  margin: 0 0 0.75rem;
+}
+
+.inbox-checklist ol {
+  margin: 0 0 0.85rem;
+  padding-left: 1.25rem;
+  color: var(--ink-soft);
+}
+
+.inbox-checklist li {
+  margin-bottom: 0.4rem;
+}
+
+.inbox-checklist p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.resource-workspace {
+  display: grid;
+  gap: 0;
+  margin-top: 0.5rem;
+}
+
+.resource-block {
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--line);
+  max-width: 42rem;
+}
+
+.resource-block:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.resource-block h3 {
+  margin-bottom: 0.55rem;
+}
+
+.resource-block > p {
+  color: var(--ink-soft);
+  margin: 0 0 1.15rem;
+}
+
 .gate-panel {
   margin-top: 2rem;
   padding: 1.75rem 0 0;
   border-top: 1px solid var(--line);
+}
+
+.gate-panel--primary {
+  padding-top: 2rem;
+}
+
+.gate-panel--secondary {
+  margin-top: 2.5rem;
+  opacity: 0.98;
 }
 
 .gate-panel h3 {
@@ -1319,6 +1412,20 @@ h3 {
   font-size: 0.88rem;
   color: var(--muted);
   max-width: 38rem;
+}
+
+.channel-detail {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  max-width: 32rem;
+}
+
+.hero-copy .lede {
+  margin: 0.85rem 0 0;
+  max-width: 34rem;
 }
 
 .company-details {

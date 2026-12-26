@@ -33,9 +33,9 @@ import { checkRateLimit, clientIp } from "./rate-limit.js";
 import { sendSignInEmail } from "./zoho.js";
 
 const GENERIC_SUBSCRIBE =
-  "If that address can be subscribed, you will receive a Kit confirmation email shortly. Confirm the email before requesting sign-in.";
+  "Check your inbox. If that address can be subscribed, you will receive a confirmation email shortly. Click the link inside to confirm your subscription, then return here to sign in.";
 const GENERIC_LOGIN =
-  "If that address is eligible, a sign-in link has been sent. The link expires in 15 minutes and is single-use.";
+  "Check your inbox. If your subscription is confirmed, we have emailed you a single-use sign-in link from hello@bisonel.com. The link expires after 15 minutes.";
 
 export default {
   async fetch(request, env, ctx) {
@@ -109,7 +109,7 @@ async function route(request, env, ctx, url) {
     return json(
       {
         error:
-          "This route is disabled. Downloads require a confirmed newsletter subscription and an active signed-in session."
+          "This download link is no longer active. Please sign in on the MbDD Tool page to access your subscriber downloads."
       },
       410
     );
@@ -144,7 +144,7 @@ async function handleSubscribe(request, env) {
   if (!isConfigured(env)) {
     return json(
       {
-        error: "Subscriber access is not configured yet.",
+        error: "Subscriber access is temporarily unavailable. Please try again shortly.",
         message: GENERIC_SUBSCRIBE
       },
       503
@@ -178,7 +178,7 @@ async function handleSubscribe(request, env) {
     return json(
       {
         error:
-          "Work email, first name, and UK GDPR consent are required to subscribe."
+          "Please enter a valid work email, your first name, and tick the consent box to subscribe."
       },
       400
     );
@@ -234,7 +234,13 @@ async function handleLoginRequest(request, env, url) {
     membership = await verifyConfirmedFormMember(env, email);
   } catch (err) {
     console.error("kit verify failed", err && err.code ? err.code : "error");
-    return json({ error: "Unable to verify subscription right now." }, 503);
+    return json(
+      {
+        error:
+          "We are temporarily unable to verify your subscription. Please try again in a few minutes."
+      },
+      503
+    );
   }
 
   if (!membership.ok) {
@@ -243,7 +249,13 @@ async function handleLoginRequest(request, env, url) {
       membership.reason === "kit_unavailable" ||
       membership.reason === "kit_error"
     ) {
-      return json({ error: "Unable to verify subscription right now." }, 503);
+      return json(
+        {
+          error:
+            "We are temporarily unable to verify your subscription. Please try again in a few minutes."
+        },
+        503
+      );
     }
     // Unsubscribed / unconfirmed / unknown: revoke anything local and stay generic.
     if (membership.reason === "not_active" || membership.state === "cancelled") {
@@ -259,7 +271,13 @@ async function handleLoginRequest(request, env, url) {
     await sendSignInEmail(env, email, loginUrl.toString());
   } catch (err) {
     console.error("login email failed", err && err.code ? err.code : "error");
-    return json({ error: "Unable to send sign-in email right now." }, 503);
+    return json(
+      {
+        error:
+          "We could not send your sign-in email right now. Please try again in a moment."
+      },
+      503
+    );
   }
 
   return json({ message: GENERIC_LOGIN }, 200);
@@ -272,7 +290,13 @@ function handleLoginGet(url) {
 
 async function handleLoginConfirm(request, env) {
   if (!isConfigured(env)) {
-    return json({ error: "Sign-in is not configured yet." }, 503);
+    return json(
+      {
+        error:
+          "Subscriber access is temporarily unavailable. Please try again shortly."
+      },
+      503
+    );
   }
   const db = requireDb(env);
   const contentType = request.headers.get("Content-Type") || "";
@@ -295,10 +319,10 @@ async function handleLoginConfirm(request, env) {
   if (!consumed.ok) {
     const message =
       consumed.reason === "expired_token"
-        ? "This sign-in link has expired. Request a new one from the MbDD Tool page."
+        ? "This sign-in link has expired (links stay valid for 15 minutes). Request a fresh link on the MbDD Tool page."
         : consumed.reason === "reused_token"
-          ? "This sign-in link has already been used. Request a new one from the MbDD Tool page."
-          : "This sign-in link is not valid. Request a new one from the MbDD Tool page.";
+          ? "This sign-in link has already been used. Each link works once, so please request a fresh link on the MbDD Tool page."
+          : "This sign-in link is not valid. Please request a fresh link on the MbDD Tool page.";
     if (format === "redirect") {
       return html(
         renderLoginPage({
@@ -316,7 +340,7 @@ async function handleLoginConfirm(request, env) {
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, consumed.email);
     const message =
-      "Your newsletter subscription could not be verified. Confirm your Kit email, then try again.";
+      "We could not confirm an active newsletter subscription for this email address. Please confirm your subscription email (or re-subscribe on the MbDD Tool page) and try again.";
     if (format === "redirect") {
       return html(
         renderLoginPage({
@@ -338,7 +362,7 @@ async function handleLoginConfirm(request, env) {
       "/tool/#access_token=" +
       encodeURIComponent(session.sessionToken);
     return html(
-      `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signed in</title></head><body><p>Signed in. Continuing to MbDD...</p><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
+      `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signing you in | MbDD</title><style>body{font-family:"Outfit","Avenir Next","Segoe UI",sans-serif;background:#eef1f4;color:#16181c;margin:0;padding:2rem;display:flex;align-items:center;justify-content:center;min-height:100vh}main{max-width:28rem;text-align:center}p{line-height:1.55;color:#3a3f47}</style></head><body><main><p>You are signed in. Taking you to your MbDD resources now...</p></main><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
     );
   }
 
@@ -419,7 +443,7 @@ async function handleToolJs(request, env) {
     return json(
       {
         error:
-          "The MbDD Tool application is not uploaded yet. Ask the publisher to load the private tool app into D1."
+          "This resource is temporarily unavailable. Please try again shortly or email mbdd@bisonel.com if the issue continues."
       },
       404
     );
@@ -450,7 +474,7 @@ async function handleToolPanel(request, env) {
     return json(
       {
         error:
-          "The MbDD Tool panel is not uploaded yet. Ask the publisher to load the private tool panel into D1."
+          "This resource is temporarily unavailable. Please try again shortly or email mbdd@bisonel.com if the issue continues."
       },
       404
     );
@@ -482,7 +506,7 @@ async function handleDownload(request, env, path) {
       return json(
         {
           error:
-            "This file is temporarily unavailable. The publisher may be replacing it. Please try again shortly."
+            "This file is currently being updated. Please try again in a few minutes."
         },
         503
       );
@@ -493,7 +517,7 @@ async function handleDownload(request, env, path) {
     return json(
       {
         error:
-          "This file is not uploaded yet. Ask the publisher to load it into D1."
+          "This resource is temporarily unavailable. Please try again shortly or email mbdd@bisonel.com if the issue continues."
       },
       404
     );
@@ -521,7 +545,7 @@ async function handleDownload(request, env, path) {
     return json(
       {
         error:
-          "Unable to record this download right now. The file was not sent. Please try again shortly."
+          "We could not complete your download right now, so the file was not sent. Please try again in a moment."
       },
       503
     );

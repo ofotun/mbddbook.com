@@ -94,6 +94,25 @@
     el.textContent = message;
   }
 
+  function showInboxChecklist() {
+    var checklist = $("#ea-subscribe-checklist");
+    var form = $("#ea-subscribe-form");
+    if (form) form.hidden = true;
+    if (checklist) checklist.hidden = false;
+  }
+
+  function showConfirmedBanner() {
+    var params;
+    try {
+      params = new URLSearchParams(window.location.search || "");
+    } catch (e) {
+      return;
+    }
+    if (params.get("confirmed") !== "1") return;
+    var banner = $("#ea-confirmed-banner");
+    if (banner) banner.hidden = false;
+  }
+
   function api(path, options) {
     var c = cfg();
     var opts = options || {};
@@ -126,20 +145,32 @@
     var btn = $("#ea-download-book-preview");
     var note = $("#ea-book-preview-meta");
     if (!meta || !meta.label) {
-      if (btn) btn.textContent = "Download Book Preview";
+      if (btn) btn.textContent = "Download MbDD Book Preview (PDF)";
       if (note) {
         note.hidden = true;
         note.textContent = "";
       }
       return;
     }
-    if (btn) btn.textContent = "Download " + meta.label;
+    if (btn) btn.textContent = "Download " + meta.label + " (PDF)";
     if (note) {
       note.hidden = false;
       note.textContent =
+        "Current edition: " +
         meta.label +
         (meta.filename ? " (" + meta.filename + ")" : "") +
-        ". Each authorised download is recorded with this version.";
+        ". We keep a private record of the version you download so we can support you as new editions are released.";
+    }
+  }
+
+  function applySampleTemplatesMeta(assets) {
+    var meta = assets && assets["sample-templates"];
+    var btn = $("#ea-download-sample-templates");
+    if (!btn) return;
+    if (meta && meta.label) {
+      btn.textContent = "Download " + meta.label + " (ZIP)";
+    } else {
+      btn.textContent = "Download Starter Download Bundle v1.6 (ZIP)";
     }
   }
 
@@ -158,7 +189,7 @@
       if (!email || !firstName || !consent) {
         showStatus(
           status,
-          "Enter your work email and first name, and confirm the UK GDPR consent checkbox.",
+          "Please enter your work email, your first name, and tick the consent box to continue.",
           "error"
         );
         return;
@@ -167,10 +198,10 @@
       if (isPlaceholder(c)) {
         showStatus(
           status,
-          "Preview only: Kit double opt-in and Worker integration are not configured yet (PLACEHOLDER_MODE). No email was sent and no account was created.",
+          "Subscriber sign-in is temporarily unavailable while updates are in progress. Please check back shortly or email mbdd@bisonel.com.",
           "preview"
         );
-        form.hidden = true;
+        showInboxChecklist();
         return;
       }
 
@@ -188,15 +219,15 @@
           showStatus(
             status,
             (out.data && out.data.message) ||
-              "If that address can be subscribed, you will receive a confirmation email shortly.",
+              "Check your inbox. If that email address can be subscribed, we have sent you a confirmation email. Click the link inside to confirm, then sign in below.",
             out.ok ? "success" : "error"
           );
-          if (out.ok) form.hidden = true;
+          if (out.ok) showInboxChecklist();
         })
         .catch(function () {
           showStatus(
             status,
-            "Something went wrong. Please try again shortly.",
+            "We could not complete your request right now. Please try again in a moment.",
             "error"
           );
         });
@@ -213,13 +244,17 @@
       var email =
         ($("#ea-login-email") && $("#ea-login-email").value.trim()) || "";
       if (!email) {
-        showStatus(status, "Enter the work email you used to subscribe.", "error");
+        showStatus(
+          status,
+          "Please enter the email address you used to subscribe.",
+          "error"
+        );
         return;
       }
       if (isPlaceholder(c)) {
         showStatus(
           status,
-          "Preview only: passwordless sign-in via Zoho Mail EU is disabled until the Worker is configured.",
+          "Subscriber sign-in is temporarily unavailable while updates are in progress. Please check back shortly or email mbdd@bisonel.com.",
           "preview"
         );
         return;
@@ -233,7 +268,7 @@
             showStatus(
               status,
               (out.data && out.data.error) ||
-                "Unable to verify subscription right now. Please try again later.",
+                "We are temporarily unable to verify subscriptions. Please try again in a few minutes.",
               "error"
             );
             return;
@@ -241,14 +276,14 @@
           showStatus(
             status,
             (out.data && out.data.message) ||
-              "If that address is eligible, a sign-in link has been sent.",
+              "Check your inbox. If your subscription is confirmed, we have emailed you a single-use sign-in link from hello@bisonel.com. It expires in 15 minutes.",
             "success"
           );
         })
         .catch(function () {
           showStatus(
             status,
-            "Something went wrong. Please try again shortly.",
+            "We could not complete your request right now. Please try again in a moment.",
             "error"
           );
         });
@@ -262,7 +297,10 @@
     if (guest) guest.hidden = !!authed;
     if (member) member.hidden = !authed;
     if (emailEl && email) emailEl.textContent = email;
-    if (!authed) applyBookPreviewMeta(null);
+    if (!authed) {
+      applyBookPreviewMeta(null);
+      applySampleTemplatesMeta(null);
+    }
   }
 
   function loadTool() {
@@ -308,8 +346,8 @@
       .catch(function (err) {
         invalidateSession(
           err && err.auth
-            ? "Your session expired or is no longer eligible. Request a new sign-in link."
-            : "Unable to load the MbDD Tool. Sign in again, or try later."
+            ? "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
+            : "We could not load the Mode & Innovation Tax Tool just now. Please refresh the page or sign in again."
         );
       });
   }
@@ -320,13 +358,17 @@
     if (isPlaceholder(c)) {
       showStatus(
         status,
-        "Preview only: downloads are disabled until the Worker and D1 assets are configured.",
+        "Subscriber sign-in is temporarily unavailable while updates are in progress. Please check back shortly or email mbdd@bisonel.com.",
         "preview"
       );
       return;
     }
     if (!getSession()) {
-      showStatus(status, "Sign in first to download subscriber files.", "error");
+      showStatus(
+        status,
+        "Please sign in first to download your subscriber files.",
+        "error"
+      );
       return;
     }
     fetch(c.endpoint + "/api/download/" + encodeURIComponent(assetKey), {
@@ -340,7 +382,8 @@
         if (!res.ok) {
           return res.json().then(function (data) {
             throw new Error(
-              (data && data.error) || "Download failed (" + res.status + ")."
+              (data && data.error) ||
+                "We could not start your download right now. Please try again in a moment."
             );
           });
         }
@@ -364,19 +407,24 @@
         showStatus(
           status,
           file.version
-            ? "Download started (" + file.filename + ")."
-            : "Download started.",
+            ? "Your download has started (" + file.filename + ")."
+            : "Your download has started.",
           "success"
         );
       })
       .catch(function (err) {
         if (err && err.auth) {
           invalidateSession(
-            "Your session expired or is no longer eligible. Request a new sign-in link."
+            "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
           );
           return;
         }
-        showStatus(status, err.message || "Download failed.", "error");
+        showStatus(
+          status,
+          err.message ||
+            "We could not start your download right now. Please try again in a moment.",
+          "error"
+        );
       });
   }
 
@@ -391,18 +439,19 @@
       .then(function (out) {
         if (!out.ok || !out.data.authenticated) {
           invalidateSession(
-            "Your session expired or is no longer eligible. Request a new sign-in link."
+            "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
           );
           return false;
         }
         setAuthedUi(true, out.data.email);
         applyBookPreviewMeta(out.data.assets || {});
+        applySampleTemplatesMeta(out.data.assets || {});
         loadTool();
         return true;
       })
       .catch(function () {
         invalidateSession(
-          "Unable to verify your session right now. Sign in again shortly."
+          "We could not verify your session right now. Please request a fresh sign-in link in a moment."
         );
         return false;
       });
@@ -422,7 +471,7 @@
         setSession("");
         clearTool();
         setAuthedUi(false);
-        showStatus($("#ea-login-status"), "Signed out.", "success");
+        showStatus($("#ea-login-status"), "You have been signed out.", "success");
       });
     }
     document.querySelectorAll("[data-ea-download]").forEach(function (btn) {
@@ -434,6 +483,7 @@
 
   function init() {
     captureHashToken();
+    showConfirmedBanner();
     bindSubscribe();
     bindLogin();
     bindMember();
