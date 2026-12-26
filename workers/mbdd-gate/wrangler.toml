@@ -1,0 +1,25 @@
+name = "mbdd-gate"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+# Bind a private R2 bucket that holds the gated starter pack object.
+# Create the bucket in the Cloudflare dashboard, then set the binding name below
+# to match (default: MBDD_PRIVATE_ASSETS).
+[[r2_buckets]]
+binding = "MBDD_PRIVATE_ASSETS"
+bucket_name = "mbdd-private-assets"
+
+# Optional custom domain route once DNS is ready, e.g.:
+# routes = [{ pattern = "gate.mbddbook.com/*", zone_name = "mbddbook.com" }]
+
+# Secrets (set with wrangler secret put <NAME>):
+#   KIT_API_KEY
+#   KIT_FORM_ID
+#   DOWNLOAD_SIGNING_SECRET
+#   KIT_WEBHOOK_SECRET   (optional shared secret for Kit webhook verification)
+#
+# Vars (non-secret):
+[vars]
+STARTER_PACK_OBJECT_KEY = "starter-pack/mbdd-3-template-starter-pack.zip"
+DOWNLOAD_TTL_SECONDS = "259200"
+ALLOWED_ORIGIN = "https://mbddbook.com"

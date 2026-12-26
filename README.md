@@ -40,9 +40,13 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | Path | Purpose |
 |------|---------|
 | `index.html` | Book overview (`/`) |
-| `master-template/index.html` | Master Template companion placeholder |
+| `diagnostic/index.html` | Mode & Innovation Tax Diagnostic wizard (`/diagnostic/`) |
+| `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
 | `contact/index.html` | Get notified placeholder (`/contact/`) |
+| `js/kit-config.js` | Kit / Worker placeholder config for gated unlock |
+| `js/diagnostic.js` | Wizard scoring + gating form behaviour |
+| `workers/mbdd-gate/` | Cloudflare Worker blueprint (Kit double opt-in + R2 downloads) |
 | `404.html` | Custom not-found page |
 | `sitemap.xml` / `robots.txt` | Sitemap and crawler rules |
 | `css/styles.css` | Site styles |
@@ -53,9 +57,10 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | `assets/og-cover.png` | Legacy Open Graph image |
 | `assets/mbdd-mark.png` | Brand mark |
 
-No build step required. No analytics or trackers.
+No build step required for the site. No analytics or trackers. Gated starter-pack binaries are **not** in this repo; see `workers/mbdd-gate/README.md` for Kit + R2 go-live steps.
 
 ## Links
 
 - Author site: https://otunfikayo.com
+- Advisory / workshops (email booking): https://otunfikayo.com/contact/
 - LinkedIn: https://linkedin.com/in/ofotun

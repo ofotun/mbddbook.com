@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mode &amp; Innovation Tax Diagnostic | MbDD</title>
+    <meta
+      name="description"
+      content="Run the MbDD Mode and Innovation Tax Diagnostic. Get an instant recommended modernisation mode, Innovation Tax severity band, and top artefact recommendations grounded in Templates 2.1 and 3.1."
+    />
+    <link rel="canonical" href="https://mbddbook.com/diagnostic/" />
+    <meta name="author" content="Fikayo Otun" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MbDD" />
+    <meta property="og:locale" content="en_GB" />
+    <meta
+      property="og:title"
+      content="Mode &amp; Innovation Tax Diagnostic | MbDD"
+    />
+    <meta
+      property="og:description"
+      content="Eight structured inputs. Instant Mode recommendation and Innovation Tax band. Full report and 3-Template Starter Pack via weekly MbDD Newsletter double opt-in."
+    />
+    <meta property="og:url" content="https://mbddbook.com/diagnostic/" />
+    <meta
+      property="og:image"
+      content="https://mbddbook.com/assets/covers/mbdd-cover-800.webp"
+    />
+    <meta property="og:image:width" content="800" />
+    <meta property="og:image:height" content="1200" />
+    <meta
+      property="og:image:alt"
+      content="MbDD: Modernisation by Default, Modernisation by Design, by Fikayo Otun"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Mode &amp; Innovation Tax Diagnostic | MbDD"
+    />
+    <meta
+      name="twitter:description"
+      content="Eight structured inputs. Instant Mode recommendation and Innovation Tax band grounded in MbDD Templates 2.1 and 3.1."
+    />
+    <meta
+      name="twitter:image"
+      content="https://mbddbook.com/assets/covers/mbdd-cover-800.webp"
+    />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="../favicon-16x16.png" />
+    <link rel="icon" type="image/png" href="../favicon.png" />
+    <link rel="shortcut icon" href="../favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
+    <link rel="stylesheet" href="../fonts/fonts.css" />
+    <link rel="stylesheet" href="../css/styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "MbDD Mode and Innovation Tax Diagnostic",
+        "description": "Interactive diagnostic wizard grounded in Template 2.1 Mode Diagnostic and Template 3.1 Innovation Tax Assessment. Returns a recommended modernisation mode, Innovation Tax severity band, and top MbDD artefact recommendations.",
+        "url": "https://mbddbook.com/diagnostic/",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Any",
+        "inLanguage": "en-GB",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "GBP"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Fikayo Otun",
+          "url": "https://otunfikayo.com"
+        },
+        "publisher": {
+          "@type": "Person",
+          "name": "Fikayo Otun"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="../">
+          <img
+            class="brand-mark"
+            src="../assets/mbdd-mark.png"
+            alt=""
+            width="40"
+            height="40"
+            decoding="async"
+          />
+          <span class="brand-text"
+            >MbDD<span class="brand-tagline">Book · Launching soon</span></span
+          >
+        </a>
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="site-nav"
+          aria-label="Open menu"
+        >
+          <span class="nav-toggle-bars" aria-hidden="true"></span>
+        </button>
+        <ul class="nav-list" id="site-nav">
+          <li><a href="../">Overview</a></li>
+          <li><a href="./" aria-current="page">Diagnostic</a></li>
+          <li><a href="../master-template/">Master Template</a></li>
+          <li><a href="../author/">Author</a></li>
+          <li>
+            <a class="nav-cta" href="../contact/">Get notified</a>
+          </li>
+        </ul>
+      </div>
+    </header>
+
+    <main id="main">
+      <header class="page-hero wrap reveal">
+        <p class="eyebrow">Template 2.1 · Template 3.1</p>
+        <h1>Mode &amp; Innovation Tax Diagnostic</h1>
+        <p class="lede">
+          Eight structured inputs. Instant recommended mode, Innovation Tax
+          severity band, and the top two MbDD artefacts to open next. Answers
+          stay in your browser.
+        </p>
+      </header>
+
+      <section
+        class="section diagnostic-section"
+        style="border-top: none; padding-top: 0"
+        aria-labelledby="wizard-heading"
+      >
+        <div class="wrap">
+          <h2 id="wizard-heading" class="visually-hidden">Diagnostic wizard</h2>
+
+          <div id="diagnostic-app" class="diagnostic-app reveal">
+            <div class="wizard-progress-block">
+              <div class="wizard-progress-meta">
+                <span id="wizard-progress-label">Question 1 of 8</span>
+              </div>
+              <div
+                class="wizard-progress-track"
+                role="progressbar"
+                aria-valuemin="1"
+                aria-valuemax="8"
+                aria-valuenow="1"
+                aria-labelledby="wizard-progress-label"
+              >
+                <span id="wizard-progress" class="wizard-progress-fill"></span>
+              </div>
+            </div>
+
+            <div
+              id="wizard-step"
+              class="wizard-panel"
+              aria-live="polite"
+              tabindex="-1"
+            ></div>
+
+            <div id="wizard-nav" class="wizard-nav">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                id="wizard-back"
+                disabled
+              >
+                Back
+              </button>
+              <button type="button" class="btn btn-primary" id="wizard-next">
+                Continue
+              </button>
+            </div>
+
+            <div
+              id="wizard-results"
+              class="wizard-results"
+              hidden
+              tabindex="-1"
+            >
+              <p class="eyebrow">Ungated teaser</p>
+              <h2>Your diagnostic snapshot</h2>
+              <p class="wizard-help">
+                This on-screen summary is immediate and free. The full written
+                report and 3-Template Starter Pack unlock after newsletter
+                double opt-in confirmation. No download link appears on this
+                page before you confirm.
+              </p>
+
+              <article class="result-block">
+                <p class="result-label">Recommended Mode</p>
+                <h3 id="result-mode"></h3>
+                <p id="result-mode-rationale" class="result-copy"></p>
+              </article>
+
+              <article class="result-block">
+                <p class="result-label">Innovation Tax Severity</p>
+                <p id="result-tax-band" class="result-band"></p>
+                <div id="result-tax-summary" class="result-copy"></div>
+              </article>
+
+              <article class="result-block">
+                <p class="result-label">Top 2 Recommended MbDD Artefacts</p>
+                <ul id="result-artefacts" class="artefact-list"></ul>
+              </article>
+
+              <div id="gate-panel" class="gate-panel">
+                <h3>Get Full Diagnostic Report &amp; 3-Template Starter Pack</h3>
+                <p>
+                  Subscribe to the weekly MbDD Newsletter. After you confirm
+                  your email (double opt-in), a time-limited download link is
+                  sent to your inbox. Nothing gated is served from this public
+                  page.
+                </p>
+
+                <form id="gate-form" class="gate-form" novalidate>
+                  <div class="gate-grid">
+                    <div class="wizard-field">
+                      <label class="wizard-field-label" for="gate-email"
+                        >Work email</label
+                      >
+                      <input
+                        class="wizard-input"
+                        id="gate-email"
+                        name="email"
+                        type="email"
+                        autocomplete="email"
+                        inputmode="email"
+                        required
+                        placeholder="you@company.com"
+                      />
+                    </div>
+                    <div class="wizard-field">
+                      <label class="wizard-field-label" for="gate-first-name"
+                        >First name</label
+                      >
+                      <input
+                        class="wizard-input"
+                        id="gate-first-name"
+                        name="first_name"
+                        type="text"
+                        autocomplete="given-name"
+                        required
+                      />
+                    </div>
+                    <div class="wizard-field gate-field-full">
+                      <label class="wizard-field-label" for="gate-role"
+                        >Role</label
+                      >
+                      <input
+                        class="wizard-input"
+                        id="gate-role"
+                        name="role"
+                        type="text"
+                        autocomplete="organization-title"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <label class="consent-row" for="gate-consent">
+                    <input
+                      id="gate-consent"
+                      name="consent"
+                      type="checkbox"
+                      value="yes"
+                      required
+                    />
+                    <span
+                      >Subscribe to the weekly MbDD Newsletter to receive your
+                      Diagnostic Report and 3-Template Starter Pack. Unsubscribe
+                      in one click anytime.</span
+                    >
+                  </label>
+
+                  <div class="cta-row">
+                    <button class="btn btn-primary" type="submit">
+                      Unlock full report &amp; starter pack
+                    </button>
+                  </div>
+                </form>
+
+                <p
+                  id="gate-status"
+                  class="gate-status"
+                  hidden
+                  role="status"
+                  aria-live="polite"
+                ></p>
+              </div>
+
+              <div class="cta-row">
+                <button type="button" class="btn btn-ghost" id="wizard-rerun">
+                  Reset and re-run diagnostic
+                </button>
+                <a
+                  class="btn btn-ghost"
+                  href="https://otunfikayo.com/contact/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Book executive advisory or workshop</a
+                >
+              </div>
+              <p class="advisory-note">
+                Advisory and workshops are booked by email via
+                <a
+                  href="https://otunfikayo.com/contact/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >otunfikayo.com/contact</a
+                >. Manual booking only.
+              </p>
+            </div>
+
+            <p class="privacy-note">
+              Diagnostic answers are held in browser memory for this session
+              only. No accounts, no database of client company answers, and no
+              downloadable templates on this public site.
+            </p>
+
+            <button
+              type="button"
+              class="btn btn-ghost visually-hidden-focusable"
+              id="wizard-reset"
+            >
+              Reset diagnostic
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="how-heading">
+        <div class="wrap reveal">
+          <div class="section-head">
+            <p class="eyebrow">How it works</p>
+            <h2 id="how-heading">Default-to-Design Evidence Rule</h2>
+            <p>
+              Mode is decided with Template 2.1: cross-boundary pressure,
+              Default evidence across two quarters, step-change triggers, and
+              the six-month litmus. Innovation Tax uses Template 3.1 effort
+              bands across toil, coordination, and enabling work. Default and
+              Design are complementary modes, not maturity levels.
+            </p>
+          </div>
+          <div class="cta-row">
+            <a class="btn btn-ghost" href="../master-template/"
+              >View Master Template</a
+            >
+            <a class="btn btn-ghost" href="../">Back to overview</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div>
+          <a class="footer-brand" href="../">MbDD</a>
+          <p class="footer-meta">
+            © <span data-year></span> Fikayo Otun. First edition, in final proof
+            review, launching soon.
+          </p>
+        </div>
+        <ul class="footer-nav">
+          <li><a href="../">Overview</a></li>
+          <li><a href="./">Diagnostic</a></li>
+          <li><a href="../master-template/">Master Template</a></li>
+          <li><a href="../author/">Author</a></li>
+          <li><a href="../contact/">Get notified</a></li>
+          <li>
+            <a
+              href="https://otunfikayo.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              >otunfikayo.com</a
+            >
+          </li>
+        </ul>
+      </div>
+    </footer>
+
+    <script src="../js/kit-config.js"></script>
+    <script src="../js/diagnostic.js"></script>
+    <script src="../js/main.js"></script>
+  </body>
+</html>

@@ -846,3 +846,360 @@ h3 {
     max-width: none;
   }
 }
+
+/* Diagnostic wizard */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.visually-hidden-focusable:not(:focus):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.diagnostic-app {
+  max-width: 42rem;
+}
+
+.wizard-progress-block {
+  margin-bottom: 1.75rem;
+}
+
+.wizard-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.55rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.wizard-progress-track {
+  height: 0.28rem;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.wizard-progress-fill {
+  display: block;
+  height: 100%;
+  width: 12.5%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 0.35s var(--ease);
+}
+
+.wizard-panel,
+.wizard-results {
+  outline: none;
+}
+
+.wizard-help,
+.result-copy {
+  color: var(--ink-soft);
+  margin: 0 0 1.35rem;
+  max-width: 40rem;
+}
+
+.wizard-field {
+  margin-bottom: 1.35rem;
+}
+
+.wizard-field-label {
+  display: block;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0 0 0.7rem;
+}
+
+.wizard-select,
+.wizard-input {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.wizard-select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
+    linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+  background-position: calc(100% - 1.15rem) 55%, calc(100% - 0.85rem) 55%;
+  background-size: 0.35rem 0.35rem, 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+  padding-right: 2.4rem;
+}
+
+.wizard-select:focus,
+.wizard-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+.wizard-choices {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.wizard-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+
+.wizard-choice:hover {
+  border-color: var(--ink-soft);
+}
+
+.wizard-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.wizard-choice input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent);
+}
+
+.wizard-choice span {
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.wizard-error {
+  margin: 0.25rem 0 0;
+  color: #8a2f2f;
+  font-size: 0.92rem;
+}
+
+.wizard-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.wizard-results h2 {
+  margin-bottom: 0.65rem;
+}
+
+.result-block {
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.result-block:last-of-type {
+  border-bottom: 1px solid var(--line);
+}
+
+.result-label {
+  margin: 0 0 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.result-band {
+  display: inline-block;
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.result-band-low {
+  color: var(--accent);
+}
+
+.result-band-elevated {
+  color: #8a5a18;
+}
+
+.result-band-critical {
+  color: #8a2f2f;
+}
+
+.tax-bars {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.tax-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+  margin-bottom: 0.35rem;
+}
+
+.tax-bar-meta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tax-bar-track {
+  height: 0.45rem;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.tax-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.tax-bar-fill.tax-bar-elevated {
+  background: #8a5a18;
+}
+
+.tax-bar-fill.tax-bar-critical {
+  background: #8a2f2f;
+}
+
+.artefact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.artefact-list li {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.artefact-list li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.artefact-list strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 400;
+  color: var(--ink);
+  margin-bottom: 0.2rem;
+}
+
+.gate-panel {
+  margin-top: 2rem;
+  padding: 1.75rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.gate-panel h3 {
+  margin-bottom: 0.55rem;
+}
+
+.gate-panel > p {
+  color: var(--ink-soft);
+  margin: 0 0 1.35rem;
+  max-width: 38rem;
+}
+
+.gate-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 1.15rem;
+}
+
+.gate-field-full {
+  grid-column: 1 / -1;
+}
+
+.consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0.35rem 0 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.consent-row input {
+  margin-top: 0.25rem;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.gate-status {
+  margin: 1.25rem 0 0;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  max-width: 38rem;
+}
+
+.gate-status-success,
+.gate-status-preview {
+  color: var(--accent-hover);
+}
+
+.gate-status-error {
+  color: #8a2f2f;
+}
+
+.privacy-note,
+.advisory-note {
+  margin-top: 1.5rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+  max-width: 38rem;
+}
+
+.advisory-note {
+  margin-top: 0.85rem;
+}
+
+@media (max-width: 40rem) {
+  .gate-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wizard-progress-fill {
+    transition: none;
+  }
+}
