@@ -46,7 +46,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `diagnostic/index.html` | Static redirect to `/tool/` (preserves query and hash) |
 | `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
-| `contact/index.html` | Get notified / email updates (`/contact/`) |
+| `contact/index.html` | Contact and updates: newsletter signup path and direct enquiries (`/contact/`) |
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
 | `js/kit-config.js` | Live Worker endpoint (`PLACEHOLDER_MODE` false; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |

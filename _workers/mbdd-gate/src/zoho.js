@@ -76,19 +76,28 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   const contact = replyTo;
 
   const content = [
-    "<p>Your MbDD Tool sign-in link is ready.</p>",
-    "<p>This link is single-use and expires in 15 minutes. Open it, then confirm sign-in on the page (email scanners cannot complete sign-in by fetching the link alone).</p>",
-    '<p><a href="' + escapeHtml(signInUrl) + '">Confirm sign-in</a></p>',
-    "<p>If you did not request this, you can ignore this email.</p>",
-    "<p>MbDD · Bisonel Press · Bisonel Ltd<br/>" +
+    "<p>Hi,</p>",
+    "<p>Your single-use sign-in link for the <strong>MbDD Mode &amp; Innovation Tax Tool</strong>, <strong>MbDD Book Preview v1.3</strong>, and <strong>Starter Download Bundle v1.6</strong> is ready.</p>",
+    '<p><a href="' +
+      escapeHtml(signInUrl) +
+      '"><strong>Sign in to your MbDD resources</strong></a></p>',
+    "<p><strong>Good to know:</strong></p>",
+    "<ul>",
+    "<li>This link works once and expires after 15 minutes.</li>",
+    "<li>Clicking the link opens a quick confirmation button before signing you in.</li>",
+    "<li>If you did not request this email, you can safely ignore it.</li>",
+    "</ul>",
+    "<p>Need help? Simply reply to this email (" +
       escapeHtml(contact) +
-      "</p>"
+      ").</p>",
+    "<p>MbDD: Modernisation by Default, Modernisation by Design<br/>" +
+      "Bisonel Press · BISONEL LTD · mbddbook.com</p>"
   ].join("");
 
   const payload = {
     fromAddress: from,
     toAddress: toEmail,
-    subject: "Your MbDD sign-in link",
+    subject: "Your MbDD sign-in link (valid for 15 minutes)",
     content: content,
     mailFormat: "html"
   };

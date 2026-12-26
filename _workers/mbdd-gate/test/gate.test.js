@@ -880,8 +880,73 @@ test("public tool client clears tool UI on logout and invalid session", function
   assert.match(client, /\/api\/tool\/panel/);
   assert.match(client, /\/api\/tool\/app\.js/);
   assert.match(client, /mbddbook\.com\/tool\//);
+  assert.match(client, /showConfirmedBanner/);
+  assert.match(client, /showInboxChecklist/);
+  assert.match(client, /confirmed/);
+  assert.match(client, /friendlyError/);
+  assert.match(client, /ea-login-status/);
+  assert.match(client, /out\.data\.error/);
   assert.equal(client.includes("/api/wizard/"), false);
   assert.equal(client.includes("wizard/diagnostic"), false);
+  assert.equal(client.includes("PLACEHOLDER_MODE)"), false);
+  assert.equal(/Ask the publisher|GitHub Pages|Kit double opt-in/.test(client), false);
+  /* Placeholder mode must not open the check-your-inbox checklist. */
+  assert.match(
+    client,
+    /isPlaceholder\(c\)[\s\S]*?showStatus\([\s\S]*?preview[\s\S]*?return;\s*\}[\s\S]*?api\("\/api\/subscribe"/
+  );
+});
+
+test("approved public copy messages avoid internal infrastructure terms", function () {
+  assert.match(__test.GENERIC_SUBSCRIBE, /Check your inbox/);
+  assert.equal(/Kit confirmation|D1|GitHub Pages/.test(__test.GENERIC_SUBSCRIBE), false);
+  assert.match(__test.GENERIC_LOGIN, /hello@bisonel\.com/);
+  assert.equal(/eligible/.test(__test.GENERIC_LOGIN), false);
+
+  const toolPage = readFileSync(
+    fileURLToPath(new URL("../../../tool/index.html", import.meta.url)),
+    "utf8"
+  );
+  assert.match(toolPage, /id="ea-confirmed-banner"/);
+  assert.match(toolPage, /id="ea-subscribe-checklist"/);
+  assert.match(toolPage, /id="ea-guest-returning"/);
+  assert.match(toolPage, /id="ea-guest-hero-pitch"/);
+  assert.match(toolPage, /resource-workspace/);
+  assert.match(toolPage, /Jump straight to sign in/);
+  assert.match(toolPage, /Download Starter Download Bundle v1\.6 \(ZIP\)/);
+  assert.equal(toolPage.includes("About three minutes."), false);
+  assert.equal(/GitHub Pages|Ask the publisher|Kit double/.test(toolPage), false);
+
+  const home = readFileSync(
+    fileURLToPath(new URL("../../../index.html", import.meta.url)),
+    "utf8"
+  );
+  assert.match(home, /20 chapters and 6 parts/);
+  assert.equal(home.includes("19 chapters"), false);
+
+  const loginPage = readFileSync(
+    fileURLToPath(new URL("../src/login-page.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(loginPage, /Confirm your sign-in \| MbDD/);
+  assert.match(loginPage, /Continue to your MbDD resources/);
+  assert.match(loginPage, /Finish signing in to MbDD/);
+  assert.match(loginPage, /canContinue/);
+  assert.match(loginPage, /Request a new sign-in link/);
+  assert.match(loginPage, /fonts\/fonts\.css/);
+  assert.match(loginPage, /tool\/#sign-in/);
+});
+
+test("reader-facing Worker errors avoid terse technical phrases", function () {
+  const src = readFileSync(
+    fileURLToPath(new URL("../src/index.js", import.meta.url)),
+    "utf8"
+  );
+  assert.equal(src.includes('"Not configured."'), false);
+  assert.equal(src.includes('"Unauthorised."'), false);
+  assert.equal(src.includes('"Unknown asset."'), false);
+  assert.match(src, /Please sign in again to continue/);
+  assert.match(src, /That download is not available/);
 });
 
 test("public site redirects /diagnostic/ to /tool/", function () {
@@ -927,6 +992,10 @@ test("site header groups tool and templates under Resources", function () {
     assert.match(html, /Master Template/);
     assert.match(html, /id="nav-resources-menu"/);
     assert.match(html, /aria-controls="nav-resources-menu"/);
+    assert.match(html, /Get the Preview &amp; Tool/);
+    assert.equal(html.includes("Get notified"), false);
+    assert.match(html, /an imprint of BISONEL LTD/);
+    assert.match(html, /Consulting \(bisonel\.com\)/);
     const nav = html.match(/<ul class="nav-list" id="site-nav">[\s\S]*?<\/ul>/);
     assert.ok(nav, "expected site-nav list");
     assert.equal(/>\s*MbDD Tool\s*</.test(nav[0]), false);
