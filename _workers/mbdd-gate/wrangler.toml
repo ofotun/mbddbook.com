@@ -2,10 +2,9 @@ name = "mbdd-gate"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
 
-# Launch on hold: keep workers.dev and version/preview URLs disabled so a later
-# deploy does not re-expose a public Worker URL. Re-enable when go-live is ready.
-# No custom domain / DNS change in this PR.
-workers_dev = false
+# Live workers.dev URL for the gate (mbdd-gate.bisonel.workers.dev).
+# Keep preview/version URLs off. No custom domain / DNS change in this PR.
+workers_dev = true
 preview_urls = false
 
 [[d1_databases]]

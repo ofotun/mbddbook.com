@@ -48,7 +48,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `author/index.html` | Author (`/author/`) |
 | `contact/index.html` | Get notified / email updates (`/contact/`) |
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
-| `js/kit-config.js` | Worker endpoint placeholders (`PLACEHOLDER_MODE`; `KIT_FORM_ID` set) |
+| `js/kit-config.js` | Live Worker endpoint (`PLACEHOLDER_MODE` false; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |
 | `js/tool-access.js` | Public subscribe / sign-in / download client |
 | `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private tool/files). Not published by Pages. |

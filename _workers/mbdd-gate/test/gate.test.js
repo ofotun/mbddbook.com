@@ -895,13 +895,18 @@ test("public site redirects /diagnostic/ to /tool/", function () {
   assert.match(redirect, /location\.hash/);
 });
 
-test("kit-config keeps PLACEHOLDER_MODE true with Kit form id set", function () {
+test("kit-config points at live Worker with PLACEHOLDER_MODE false", function () {
   const config = readFileSync(
     fileURLToPath(new URL("../../../js/kit-config.js", import.meta.url)),
     "utf8"
   );
+  assert.match(
+    config,
+    /WORKER_ENDPOINT:\s*"https:\/\/mbdd-gate\.bisonel\.workers\.dev"/
+  );
+  assert.equal(/WORKER_ENDPOINT:\s*"[^"]+\/"/.test(config), false);
   assert.match(config, /KIT_FORM_ID:\s*"10384909"/);
-  assert.match(config, /PLACEHOLDER_MODE:\s*true/);
+  assert.match(config, /PLACEHOLDER_MODE:\s*false/);
   assert.match(config, /mbddbook\.com\/tool\//);
 });
 

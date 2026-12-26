@@ -5,7 +5,7 @@ Cloudflare Worker for MbDD subscriber access on the **free** Cloudflare plan:
 - Kit Free newsletter (double opt-in) under **Bisonel Ltd**
 - Passwordless sign-in links via **Zoho Mail EU**
 - Sessions, rate limits, download records, and private file chunks in **Cloudflare D1**
-- Launch on hold: `workers_dev = false` and `preview_urls = false` in `wrangler.toml` (no public Worker URL until go-live; no DNS change)
+- Live `workers.dev` URL: `workers_dev = true` and `preview_urls = false` in `wrangler.toml` (public URL `https://mbdd-gate.bisonel.workers.dev`; no custom DNS)
 
 Public GitHub Pages only shows subscription and sign-in at `/tool/`. The Mode and Innovation Tax Tool (MbDD Tool), Book Preview, and sample templates are served from this Worker after a confirmed subscription and signed-in session.
 
@@ -152,8 +152,8 @@ npx wrangler secret put ZOHO_CLIENT_ID
 npx wrangler secret put ZOHO_CLIENT_SECRET
 npx wrangler secret put ZOHO_REFRESH_TOKEN
 npx wrangler secret put ZOHO_ACCOUNT_ID
-# Do not deploy while launch is on hold. When you do deploy later, wrangler.toml
-# keeps workers_dev/preview_urls off and leaves secrets untouched (vars only).
+# Deploy when ready. wrangler.toml enables workers_dev, keeps preview_urls off,
+# and leaves secrets untouched (vars only).
 # npx wrangler deploy
 ```
 
@@ -188,9 +188,9 @@ Always use `--remote` for production D1 uploads. Never delete live `asset_conten
 ### 5. Wire the public site
 
 ```js
-WORKER_ENDPOINT: "https://mbdd-gate.<your-subdomain>.workers.dev",
+WORKER_ENDPOINT: "https://mbdd-gate.bisonel.workers.dev",
 KIT_FORM_ID: "10384909",
-PLACEHOLDER_MODE: false, // only after the Worker URL works
+PLACEHOLDER_MODE: false,
 ```
 
 ### 6. Smoke test
