@@ -15,8 +15,8 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 
 | Early-access option | Asset key | Object key (logical) | Notes |
 |---------------------|-----------|----------------------|-------|
-| Book preview | `book-preview` | `early-access/MbDD - Early Access Book Preview - v1.0.pdf` | 15 pages from book v4.4. Do not commit the PDF. |
-| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.3.zip` | Final starter bundle. Do not commit the ZIP. |
+| Book preview | `book-preview` | `early-access/MbDD - Early Access Book Preview - v1.1.pdf` | 15 pages from book v4.4. Do not commit the PDF. |
+| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.4.zip` | Final starter bundle. Do not commit the ZIP. |
 | Wizard app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Not in git. |
 | Wizard panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Not in git. |
 
@@ -119,20 +119,20 @@ Book preview example (~1.45 MB):
 ```bash
 node scripts/upload-asset.mjs \
   --key book-preview \
-  --file "/secure/path/MbDD - Early Access Book Preview - v1.0.pdf" \
-  --filename "MbDD - Early Access Book Preview - v1.0.pdf" \
+  --file "/secure/path/MbDD - Early Access Book Preview - v1.1.pdf" \
+  --filename "MbDD - Early Access Book Preview - v1.1.pdf" \
   --content-type application/pdf
 
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
 ```
 
-Sample templates v1.3:
+Sample templates v1.4:
 
 ```bash
 node scripts/upload-asset.mjs \
   --key sample-templates \
-  --file "/secure/path/MbDD - Starter Download Bundle - v1.3.zip" \
-  --filename "MbDD - Starter Download Bundle - v1.3.zip" \
+  --file "/secure/path/MbDD - Starter Download Bundle - v1.4.zip" \
+  --filename "MbDD - Starter Download Bundle - v1.4.zip" \
   --content-type application/zip
 
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/sample-templates-....sql
