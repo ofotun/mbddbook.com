@@ -108,11 +108,12 @@ If a statement fails because a column or table already exists, skip that step an
 
 Form membership paginates `GET /v4/forms/{id}/subscribers` (`per_page=1000`, cursor). Fail closed on Kit errors.
 
-Kit from/reply: temporary **hello@bisonel.com**, display name **MbDD**.
+Kit reply / public contact: **mbdd@bisonel.com**. Display name **MbDD**. Kit send-from may still use the mailbox Zoho/Kit can deliver from until the alias is allowed as From.
 
 ## Zoho Mail EU
 
-- `FROM_EMAIL` / `REPLY_TO_EMAIL` Worker vars (temporary `hello@bisonel.com`)
+- `FROM_EMAIL`: technical sender (currently `hello@bisonel.com`; easy to change)
+- `REPLY_TO_EMAIL`: public contact (`mbdd@bisonel.com`); also used in the sign-in email footer
 - Subject/body keep the **MbDD** display name
 - Sign-in redirect target: `https://mbddbook.com/tool/`
 
@@ -129,12 +130,12 @@ Exposed response headers (for download filename/version UI): `Content-Dispositio
 
 ### 1. Kit (Free)
 
-1. Weekly MbDD Newsletter form; confirmation ON; auto-confirm OFF; from/reply `hello@bisonel.com` (display name MbDD).
+1. Weekly MbDD Newsletter form; confirmation ON; auto-confirm OFF; reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
 2. Kit v4 API key; Form ID `10384909` (already stored as Worker secret; public `js/kit-config.js` matches).
 
 ### 2. Zoho Mail EU
 
-Confirm `hello@bisonel.com` can send with display name MbDD.
+Confirm `hello@bisonel.com` can send with display name MbDD, and that `mbdd@bisonel.com` receives replies as an alias.
 
 ### 3. Cloudflare Worker + D1
 

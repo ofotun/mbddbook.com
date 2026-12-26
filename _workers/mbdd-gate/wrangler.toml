@@ -14,9 +14,11 @@ database_id = "658db57b-683e-4b81-83dd-3b72e808f971"
 ALLOWED_ORIGIN = "https://mbddbook.com"
 ALLOWED_ORIGINS = "https://mbddbook.com,https://www.mbddbook.com"
 SITE_ORIGIN = "https://mbddbook.com"
-# Temporary: hello@ receives mail; switch both back to mbdd@bisonel.com when ready.
+# Public contact / reply-to: mbdd@bisonel.com (alias). Technical sender stays
+# hello@bisonel.com for now so FROM_EMAIL is easy to point at another mailbox
+# later (for example bisonel.net) without changing public contact copy.
 FROM_EMAIL = "hello@bisonel.com"
-REPLY_TO_EMAIL = "hello@bisonel.com"
+REPLY_TO_EMAIL = "mbdd@bisonel.com"
 LOGIN_TTL_SECONDS = "900"
 SESSION_TTL_SECONDS = "43200"
 RATE_LIMIT_WINDOW_SECONDS = "3600"

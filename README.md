@@ -2,7 +2,7 @@
 
 Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Subtitle: *A Leadership Decision Framework for Continuous Technology Modernisation*. Published by **Bisonel Press** (imprint of Bisonel Ltd). Static HTML/CSS/JS, ready for GitHub Pages.
 
-Contact (temporary): **hello@bisonel.com**. Intended long-term MbDD address: `mbdd@bisonel.com` (not receiving mail yet). Company number `14557664`. ICO registration `ZC271129`.
+Public contact: **mbdd@bisonel.com** (Zoho alias of hello@bisonel.com). Technical sign-in From address remains configurable separately. Company number `14557664`. ICO registration `ZC271129`.
 
 Status shown on the site: **First edition, ready from 1 February 2027**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and launch pricing on the home page.
 
@@ -65,23 +65,34 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 
 No build step required for the site. No analytics or trackers. Mode and Innovation Tax Tool questions, scoring, panel HTML, Book Preview PDF, and sample template ZIP binaries are **not** in the public tree; see `_workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live, Book Preview version updates, and migration steps (use `--remote` for production D1).
 
-## Switching the MbDD contact email
+## MbDD contact and sender
 
-`mbdd@bisonel.com` is the intended MbDD address but does not receive mail yet. The site and Worker temporarily use `hello@bisonel.com`. Newsletter and sign-in display name stays **MbDD**.
+Current state:
 
-When `mbdd@bisonel.com` can receive mail:
+- **Public contact** (site, JSON-LD, mailto, privacy, Kit reply, Worker `REPLY_TO_EMAIL`): `mbdd@bisonel.com`
+- **Technical sign-in From** (Worker `FROM_EMAIL`): `hello@bisonel.com`
+- Sign-in email footer shows the **public contact** (`REPLY_TO_EMAIL`), not the technical From address
+- Newsletter and sign-in display name stays **MbDD**
 
-1. Set `EMAIL` in `js/site-contact.js` to `mbdd@bisonel.com`.
-2. Replace remaining static `hello@bisonel.com` in HTML JSON-LD / meta descriptions (and any bare fallback mailto text) with `mbdd@bisonel.com`.
-3. In `_workers/mbdd-gate/wrangler.toml`, set `FROM_EMAIL` and `REPLY_TO_EMAIL` to `mbdd@bisonel.com`, then redeploy the Worker (still on free `*.workers.dev`; no DNS change).
-4. In Kit, set newsletter from/reply to `mbdd@bisonel.com` (display name MbDD).
-5. Confirm Zoho can send from `mbdd@bisonel.com` with display name MbDD.
+`mbdd@bisonel.com` is set up as a Zoho alias of `hello@bisonel.com`. Keep `FROM_EMAIL` easy to change if delivery later moves (for example to a bisonel.net mailbox) without rewriting public contact copy.
+
+To change the **public** contact address later:
+
+1. Set `EMAIL` in `js/site-contact.js`.
+2. Replace static addresses in HTML JSON-LD / meta / mailto fallbacks.
+3. Set `REPLY_TO_EMAIL` in `_workers/mbdd-gate/wrangler.toml` to match, then redeploy the Worker.
+4. Align Kit newsletter reply-to (and from, if Kit can send from that address) with display name MbDD.
+
+To change only the **technical sender**:
+
+1. Set `FROM_EMAIL` in `_workers/mbdd-gate/wrangler.toml` (leave `REPLY_TO_EMAIL` as the public contact).
+2. Confirm Zoho can send from that From address with display name MbDD, then redeploy.
 
 Visible mailto links use `data-mbdd-*` attributes filled from `js/site-contact.js` via `js/main.js`.
 
 ## Links
 
-- Book site email / consulting (temporary): hello@bisonel.com
+- Book site email / consulting: mbdd@bisonel.com
 - Author site: https://otunfikayo.com
 - LinkedIn: https://linkedin.com/in/ofotun
 - Privacy: https://mbddbook.com/privacy/

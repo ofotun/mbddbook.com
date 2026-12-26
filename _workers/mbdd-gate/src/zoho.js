@@ -68,18 +68,21 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   }
 
   const accessToken = await getZohoAccessToken(env, fetchFn);
-  // FROM_EMAIL / REPLY_TO_EMAIL are wrangler [vars]. Temporary default: hello@.
-  // Switch both vars to mbdd@bisonel.com when that mailbox receives mail.
+  // FROM_EMAIL is the technical sender (easy to change). REPLY_TO_EMAIL is the
+  // public MbDD contact shown in the footer and used for replies.
   // Keep the newsletter and sign-in display name as MbDD (subject + body).
   const from = env.FROM_EMAIL || "hello@bisonel.com";
-  const replyTo = env.REPLY_TO_EMAIL || from;
+  const replyTo = env.REPLY_TO_EMAIL || "mbdd@bisonel.com";
+  const contact = replyTo;
 
   const content = [
     "<p>Your MbDD Tool sign-in link is ready.</p>",
     "<p>This link is single-use and expires in 15 minutes. Open it, then confirm sign-in on the page (email scanners cannot complete sign-in by fetching the link alone).</p>",
     '<p><a href="' + escapeHtml(signInUrl) + '">Confirm sign-in</a></p>',
     "<p>If you did not request this, you can ignore this email.</p>",
-    "<p>MbDD · Bisonel Press · Bisonel Ltd<br/>" + escapeHtml(from) + "</p>"
+    "<p>MbDD · Bisonel Press · Bisonel Ltd<br/>" +
+      escapeHtml(contact) +
+      "</p>"
   ].join("");
 
   const payload = {
@@ -89,7 +92,7 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
     content: content,
     mailFormat: "html"
   };
-  // Reply-to matches the configured MbDD enquiry mailbox.
+  // Reply-to matches the public MbDD enquiry mailbox.
   if (replyTo) {
     payload.replyTo = replyTo;
   }

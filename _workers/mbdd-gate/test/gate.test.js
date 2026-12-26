@@ -51,7 +51,7 @@ function envBase(overrides) {
       LOGIN_TTL_SECONDS: "900",
       SESSION_TTL_SECONDS: "43200",
       FROM_EMAIL: "hello@bisonel.com",
-      REPLY_TO_EMAIL: "hello@bisonel.com",
+      REPLY_TO_EMAIL: "mbdd@bisonel.com",
       ZOHO_CLIENT_ID: "cid",
       ZOHO_CLIENT_SECRET: "csecret",
       ZOHO_REFRESH_TOKEN: "refresh",
@@ -764,7 +764,7 @@ test("CORS allows only exact mbddbook.com HTTPS origins and exposes asset versio
   assert.equal(http["Access-Control-Allow-Origin"], "https://mbddbook.com");
 });
 
-test("Zoho send uses EU endpoints and configured FROM/REPLY (hello@ temporary)", async function () {
+test("Zoho send uses hello@ From, mbdd@ reply-to, and public contact in footer", async function () {
   clearZohoTokenCache();
   const calls = [];
   const fetchImpl = async function (url, options) {
@@ -775,9 +775,11 @@ test("Zoho send uses EU endpoints and configured FROM/REPLY (hello@ temporary)",
     if (String(url).includes("mail.zoho.eu")) {
       const body = JSON.parse(options.body);
       assert.equal(body.fromAddress, "hello@bisonel.com");
-      assert.equal(body.replyTo, "hello@bisonel.com");
+      assert.equal(body.replyTo, "mbdd@bisonel.com");
       assert.match(body.subject, /^Your MbDD /);
       assert.match(body.content, /MbDD/);
+      assert.match(body.content, /mbdd@bisonel\.com/);
+      assert.equal(body.content.includes("hello@bisonel.com"), false);
       return jsonResponse({ status: { code: 200 } }, 200);
     }
     throw new Error("unexpected url " + url);
@@ -792,7 +794,7 @@ test("Zoho send uses EU endpoints and configured FROM/REPLY (hello@ temporary)",
   assert.equal(calls[0].url, "https://accounts.zoho.eu/oauth/v2/token");
 });
 
-test("Zoho FROM_EMAIL and REPLY_TO_EMAIL vars override the temporary default", async function () {
+test("Zoho FROM_EMAIL and REPLY_TO_EMAIL vars override defaults", async function () {
   clearZohoTokenCache();
   let body;
   const fetchImpl = async function (url, options) {
@@ -804,25 +806,27 @@ test("Zoho FROM_EMAIL and REPLY_TO_EMAIL vars override the temporary default", a
   };
   await sendSignInEmail(
     envBase({
-      FROM_EMAIL: "mbdd@bisonel.com",
+      FROM_EMAIL: "mail@bisonel.net",
       REPLY_TO_EMAIL: "mbdd@bisonel.com"
     }),
     "reader@example.com",
     "https://mbdd-gate.example.workers.dev/login?token=abc",
     fetchImpl
   );
-  assert.equal(body.fromAddress, "mbdd@bisonel.com");
+  assert.equal(body.fromAddress, "mail@bisonel.net");
   assert.equal(body.replyTo, "mbdd@bisonel.com");
+  assert.match(body.content, /mbdd@bisonel\.com/);
+  assert.equal(body.content.includes("mail@bisonel.net"), false);
 });
 
-test("public site contact config points at hello@ until mbdd@ receives mail", function () {
+test("public site contact config points at mbdd@", function () {
   const contact = readFileSync(
     fileURLToPath(new URL("../../../js/site-contact.js", import.meta.url)),
     "utf8"
   );
-  assert.match(contact, /EMAIL:\s*"hello@bisonel\.com"/);
-  assert.match(contact, /FUTURE_EMAIL:\s*"mbdd@bisonel\.com"/);
+  assert.match(contact, /EMAIL:\s*"mbdd@bisonel\.com"/);
   assert.match(contact, /DISPLAY_NAME:\s*"MbDD"/);
+  assert.equal(contact.includes("FUTURE_EMAIL"), false);
 });
 
 test("token hashes are stored, not raw tokens", async function () {
