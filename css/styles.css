@@ -88,6 +88,15 @@ button:focus-visible {
   margin-inline: auto;
 }
 
+html {
+  scroll-padding-top: calc(var(--nav-h) + 0.75rem);
+}
+
+#subscribe,
+#sign-in {
+  scroll-margin-top: calc(var(--nav-h) + 0.75rem);
+}
+
 .site-header {
   position: sticky;
   top: 0;

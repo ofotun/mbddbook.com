@@ -4,13 +4,37 @@ export function renderLoginPage(opts) {
   const site = opts.siteOrigin || "https://mbddbook.com";
   const token = opts.token || "";
   const error = opts.error || "";
+  const canContinue = Boolean(token);
+  const toolSignIn = site.replace(/\/$/, "") + "/tool/#sign-in";
+  const toolHome = site.replace(/\/$/, "") + "/tool/";
+
+  const bodyContent = canContinue
+    ? `<h1>Finish signing in to MbDD</h1>
+    <p>Click the button below to open your MbDD Tool, MbDD Book Preview v1.3, and Starter Download Bundle v1.6. This quick step protects your single-use link from automated email checks.</p>
+    <form method="post" action="/api/login/confirm">
+      <input type="hidden" name="token" value="${escapeAttr(token)}" />
+      <input type="hidden" name="format" value="redirect" />
+      <button type="submit">Continue to your MbDD resources</button>
+    </form>
+    <p><a class="back" href="${escapeAttr(toolHome)}">Back to the MbDD Tool page</a></p>`
+    : `<h1>Sign-in link needs renewing</h1>
+    ${
+      error
+        ? '<p class="err" role="alert">' + escapeHtml(error) + "</p>"
+        : "<p>This sign-in link is missing or no longer valid.</p>"
+    }
+    <p>Request a fresh single-use sign-in link on the MbDD Tool page. Links stay valid for 15 minutes and work once.</p>
+    <p><a class="cta" href="${escapeAttr(toolSignIn)}">Request a new sign-in link</a></p>
+    <p><a class="back" href="${escapeAttr(toolHome)}">Back to the MbDD Tool page</a></p>`;
+
   return `<!DOCTYPE html>
 <html lang="en-GB">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Confirm your sign-in | MbDD</title>
+  <title>${canContinue ? "Confirm your sign-in | MbDD" : "Sign-in link needs renewing | MbDD"}</title>
+  <link rel="stylesheet" href="https://mbddbook.com/fonts/fonts.css" />
   <style>
     :root {
       --ink: #16181c;
@@ -68,7 +92,10 @@ export function renderLoginPage(opts) {
       color: var(--ink-soft);
       margin: 0 0 1.25rem;
     }
-    button {
+    button,
+    .cta {
+      display: inline-flex;
+      align-items: center;
       background: var(--accent);
       color: #fff;
       border: 0;
@@ -78,9 +105,12 @@ export function renderLoginPage(opts) {
       font-size: 1rem;
       font-weight: 500;
       cursor: pointer;
+      text-decoration: none;
     }
-    button:hover { background: var(--accent-hover); }
-    button:focus-visible {
+    button:hover,
+    .cta:hover { background: var(--accent-hover); color: #fff; }
+    button:focus-visible,
+    .cta:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 3px;
     }
@@ -92,7 +122,7 @@ export function renderLoginPage(opts) {
     }
     .back {
       display: inline-block;
-      margin-top: 1.5rem;
+      margin-top: 0.5rem;
       color: var(--accent);
       text-decoration: none;
       font-weight: 500;
@@ -106,15 +136,7 @@ export function renderLoginPage(opts) {
       <span class="brand-mark">MbDD</span>
       <span class="brand-tagline">Book · Ready from 1 February 2027</span>
     </a>
-    <h1>Finish signing in to MbDD</h1>
-    <p>Click the button below to open your MbDD Tool, MbDD Book Preview v1.3, and Starter Download Bundle v1.6. This quick step protects your single-use link from automated email checks.</p>
-    ${error ? '<p class="err" role="alert">' + escapeHtml(error) + "</p>" : ""}
-    <form method="post" action="/api/login/confirm">
-      <input type="hidden" name="token" value="${escapeAttr(token)}" />
-      <input type="hidden" name="format" value="redirect" />
-      <button type="submit">Continue to your MbDD resources</button>
-    </form>
-    <p><a class="back" href="${escapeAttr(site)}/tool/">Back to the MbDD Tool page</a></p>
+    ${bodyContent}
   </main>
 </body>
 </html>`;

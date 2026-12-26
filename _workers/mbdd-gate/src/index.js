@@ -388,7 +388,13 @@ async function handleLogout(request, env) {
 
 async function handleSession(request, env) {
   if (!isConfigured(env)) {
-    return json({ error: "Not configured." }, 503);
+    return json(
+      {
+        error:
+          "Subscriber access is temporarily unavailable. Please try again shortly."
+      },
+      503
+    );
   }
   const auth = await requireAuthenticatedSession(env.DB, env, request);
   if (!auth.ok) {
@@ -429,11 +435,23 @@ async function handleSession(request, env) {
 
 async function handleToolJs(request, env) {
   if (!isConfigured(env)) {
-    return json({ error: "Not configured." }, 503);
+    return json(
+      {
+        error:
+          "Subscriber access is temporarily unavailable. Please try again shortly."
+      },
+      503
+    );
   }
   const auth = await requireAuthenticatedSession(env.DB, env, request);
   if (!auth.ok) {
-    return json({ error: "Unauthorised." }, auth.status);
+    return json(
+      {
+        error:
+          "Please sign in again to continue. Request a fresh sign-in link on the MbDD Tool page."
+      },
+      auth.status
+    );
   }
   const asset = await readAssetText(
     env.DB,
@@ -460,11 +478,23 @@ async function handleToolJs(request, env) {
 
 async function handleToolPanel(request, env) {
   if (!isConfigured(env)) {
-    return json({ error: "Not configured." }, 503);
+    return json(
+      {
+        error:
+          "Subscriber access is temporarily unavailable. Please try again shortly."
+      },
+      503
+    );
   }
   const auth = await requireAuthenticatedSession(env.DB, env, request);
   if (!auth.ok) {
-    return json({ error: "Unauthorised." }, auth.status);
+    return json(
+      {
+        error:
+          "Please sign in again to continue. Request a fresh sign-in link on the MbDD Tool page."
+      },
+      auth.status
+    );
   }
   const asset = await readAssetText(
     env.DB,
@@ -484,17 +514,35 @@ async function handleToolPanel(request, env) {
 
 async function handleDownload(request, env, path) {
   if (!isConfigured(env)) {
-    return json({ error: "Not configured." }, 503);
+    return json(
+      {
+        error:
+          "Subscriber access is temporarily unavailable. Please try again shortly."
+      },
+      503
+    );
   }
   const auth = await requireAuthenticatedSession(env.DB, env, request);
   if (!auth.ok) {
-    return json({ error: "Unauthorised." }, auth.status);
+    return json(
+      {
+        error:
+          "Please sign in again to continue. Request a fresh sign-in link on the MbDD Tool page."
+      },
+      auth.status
+    );
   }
 
   const name = path.slice("/api/download/".length);
   const assetKey = resolveDownloadAssetKey(env, name);
   if (!assetKey) {
-    return json({ error: "Unknown asset." }, 404);
+    return json(
+      {
+        error:
+          "That download is not available. Please try again from the MbDD Tool page."
+      },
+      404
+    );
   }
 
   let asset;

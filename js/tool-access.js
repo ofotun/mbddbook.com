@@ -65,12 +65,26 @@
     }
   }
 
+  function friendlyError(message, fallback) {
+    var text = String(message || "").trim();
+    if (!text) return fallback;
+    if (
+      /^(Not configured\.|Unauthorised\.|Unauthorized\.|Unknown asset\.|Not found|Request failed\.)$/i.test(
+        text
+      )
+    ) {
+      return fallback;
+    }
+    return text;
+  }
+
   function invalidateSession(message) {
     setSession("");
     clearTool();
     setAuthedUi(false);
     if (message) {
-      showStatus($("#ea-member-status") || $("#ea-login-status"), message, "error");
+      /* Always use the signed-out status line; #ea-member-status is hidden. */
+      showStatus($("#ea-login-status"), message, "error");
     }
   }
 
@@ -102,6 +116,7 @@
   }
 
   function showConfirmedBanner() {
+    if (getSession()) return;
     var params;
     try {
       params = new URLSearchParams(window.location.search || "");
@@ -167,11 +182,15 @@
     var meta = assets && assets["sample-templates"];
     var btn = $("#ea-download-sample-templates");
     if (!btn) return;
-    if (meta && meta.label) {
-      btn.textContent = "Download " + meta.label + " (ZIP)";
-    } else {
-      btn.textContent = "Download Starter Download Bundle v1.6 (ZIP)";
+    var version = "1.6";
+    if (meta && meta.version) {
+      version = String(meta.version).replace(/^v/i, "");
+    } else if (meta && meta.label) {
+      var match = String(meta.label).match(/v?\s*([\d.]+)\s*$/i);
+      if (match) version = match[1];
     }
+    btn.textContent =
+      "Download Starter Download Bundle v" + version + " (ZIP)";
   }
 
   function bindSubscribe() {
@@ -201,7 +220,6 @@
           "Subscriber sign-in is temporarily unavailable while updates are in progress. Please check back shortly or email mbdd@bisonel.com.",
           "preview"
         );
-        showInboxChecklist();
         return;
       }
 
@@ -216,13 +234,24 @@
         })
       })
         .then(function (out) {
+          if (!out.ok) {
+            showStatus(
+              status,
+              friendlyError(
+                (out.data && (out.data.error || out.data.message)) || "",
+                "We could not complete your request right now. Please try again in a moment."
+              ),
+              "error"
+            );
+            return;
+          }
           showStatus(
             status,
             (out.data && out.data.message) ||
               "Check your inbox. If that email address can be subscribed, we have sent you a confirmation email. Click the link inside to confirm, then sign in below.",
-            out.ok ? "success" : "error"
+            "success"
           );
-          if (out.ok) showInboxChecklist();
+          showInboxChecklist();
         })
         .catch(function () {
           showStatus(
@@ -267,8 +296,21 @@
           if (out.status === 503) {
             showStatus(
               status,
-              (out.data && out.data.error) ||
-                "We are temporarily unable to verify subscriptions. Please try again in a few minutes.",
+              friendlyError(
+                (out.data && out.data.error) || "",
+                "We are temporarily unable to verify subscriptions. Please try again in a few minutes."
+              ),
+              "error"
+            );
+            return;
+          }
+          if (!out.ok) {
+            showStatus(
+              status,
+              friendlyError(
+                (out.data && (out.data.error || out.data.message)) || "",
+                "We could not complete your request right now. Please try again in a moment."
+              ),
               "error"
             );
             return;
@@ -294,9 +336,15 @@
     var guest = $("#ea-guest");
     var member = $("#ea-member");
     var emailEl = $("#ea-member-email");
+    var returning = $("#ea-guest-returning");
+    var guestPitch = $("#ea-guest-hero-pitch");
+    var banner = $("#ea-confirmed-banner");
     if (guest) guest.hidden = !!authed;
     if (member) member.hidden = !authed;
     if (emailEl && email) emailEl.textContent = email;
+    if (returning) returning.hidden = !!authed;
+    if (guestPitch) guestPitch.hidden = !!authed;
+    if (authed && banner) banner.hidden = true;
     if (!authed) {
       applyBookPreviewMeta(null);
       applySampleTemplatesMeta(null);
@@ -382,8 +430,10 @@
         if (!res.ok) {
           return res.json().then(function (data) {
             throw new Error(
-              (data && data.error) ||
+              friendlyError(
+                (data && data.error) || "",
                 "We could not start your download right now. Please try again in a moment."
+              )
             );
           });
         }
@@ -421,8 +471,10 @@
         }
         showStatus(
           status,
-          err.message ||
-            "We could not start your download right now. Please try again in a moment.",
+          friendlyError(
+            err && err.message,
+            "We could not start your download right now. Please try again in a moment."
+          ),
           "error"
         );
       });
@@ -433,6 +485,7 @@
     if (isPlaceholder(c) || !getSession()) {
       clearTool();
       setAuthedUi(false);
+      showConfirmedBanner();
       return Promise.resolve(false);
     }
     return api("/api/session")
@@ -441,6 +494,7 @@
           invalidateSession(
             "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
           );
+          showConfirmedBanner();
           return false;
         }
         setAuthedUi(true, out.data.email);
@@ -453,6 +507,7 @@
         invalidateSession(
           "We could not verify your session right now. Please request a fresh sign-in link in a moment."
         );
+        showConfirmedBanner();
         return false;
       });
   }
@@ -483,7 +538,6 @@
 
   function init() {
     captureHashToken();
-    showConfirmedBanner();
     bindSubscribe();
     bindLogin();
     bindMember();
