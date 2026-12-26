@@ -203,12 +203,12 @@
               Cloudflare D1 holds: hashed access-link tokens with the related
               email address, first name, purpose, and expiry; signed-in session
               records with your email address, a hashed session token, expiry,
-              and (when known) your Kit subscriber ID; short-lived membership
-              grant rows keyed by a hashed email (Kit subscriber ID, form ID,
-              and grant time — not a plaintext email address); and rate-limit
-              counters. While you are signed in, your browser stores a session
-              token in sessionStorage on mbddbook.com (not a third-party
-              tracking cookie). Replies are directed to mbdd@bisonel.com.
+              and (when known) your Kit subscriber ID; membership grant rows
+              keyed by a hashed email (Kit subscriber ID, form ID, and grant
+              time, not a plaintext email address); and rate-limit counters.
+              While you are signed in, your browser stores a session token in
+              sessionStorage on mbddbook.com (not a third-party tracking
+              cookie). Replies are directed to mbdd@bisonel.com.
             </p>
             <p>
               <strong>Mode &amp; Innovation Tax Tool answers:</strong> Your
@@ -272,13 +272,14 @@
             </p>
             <p>
               <strong>Membership grants:</strong> Created when access is
-              confirmed so new readers are not blocked by Kit list delay. A
-              grant only skips the form-membership re-check for a short grace
-              period after it is written (default 10 minutes). After that, form
-              membership is checked again; grants and sessions are deleted when
-              you unsubscribe, are removed from the newsletter form, sign out
-              in a way that clears eligibility, or otherwise fail a membership
-              check.
+              confirmed so new readers are not blocked by Kit list delay. For a
+              short grace period after a grant is written (default 10 minutes),
+              the form-membership re-check is skipped; after that window, form
+              membership is checked again on each protected request. Signing out
+              ends that browser session only; the grant row remains until a
+              membership check fails (for example if you unsubscribe or are
+              removed from the newsletter form), at which point the grant and
+              related sessions are deleted.
             </p>
             <p>
               <strong>Download records:</strong> Kept while needed to manage

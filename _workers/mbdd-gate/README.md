@@ -117,7 +117,7 @@ Reliable free-plan path:
 1. Do **not** create a Kit subscriber on form submit.
 2. Email one Zoho access link (single-use, 15 minutes).
 3. On confirm: `POST /v4/subscribers` with `state: "active"` for new readers (never recreate actives as inactive), then `POST /v4/forms/{KIT_FORM_ID}/subscribers`.
-4. Trust those write responses (do not re-query list endpoints). Store a D1 `membership_grants` row (email hash, Kit subscriber id, form id, grant time — no plaintext email) and open a session with `kit_subscriber_id`.
+4. Trust those write responses (do not re-query list endpoints). Store a D1 `membership_grants` row (email hash, Kit subscriber id, form id, grant time, no plaintext email) and open a session with `kit_subscriber_id`.
 5. Ongoing session checks use `GET /v4/subscribers/:id`. If state is no longer `active` (unsubscribe), revoke the session and grant.
 6. Form membership trusts a fresh grant only for `GRANT_GRACE_SECONDS` (default 600) so newly confirmed readers are not blocked by list lag. After that window, form list membership is re-checked; readers removed from the form lose access.
 
@@ -161,7 +161,7 @@ Exposed response headers (for download filename/version UI): `Content-Dispositio
 
 1. Weekly MbDD Newsletter form `10384909`: **Send confirmation email OFF**. Do not embed this form publicly without DOI. Reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
 2. Kit v4 API key; Form ID already stored as Worker secret; public `js/kit-config.js` matches.
-3. Apply D1 migrations `003`–`005` before deploying the one-step Worker (`005` clears plaintext emails from grants).
+3. Apply D1 migrations `003` to `005` before deploying the one-step Worker (`005` clears plaintext emails from grants).
 
 ### 2. Zoho Mail EU
 

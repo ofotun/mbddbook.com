@@ -1895,13 +1895,17 @@ test("privacy policy describes D1 grants, sessions, and retention without claimi
     "utf8"
   );
   assert.equal(/store only hashed access tokens/i.test(privacy), false);
+  assert.equal(/short-lived membership/i.test(privacy), false);
   assert.match(privacy, /membership grant/i);
   assert.match(privacy, /Kit subscriber ID/i);
   assert.match(privacy, /hashed email/i);
   assert.match(privacy, /short grace/i);
   assert.match(privacy, /not a plaintext email address/i);
+  assert.match(privacy, /Signing out\s+ends that browser session only/i);
+  assert.match(privacy, /grant row remains until a\s+membership check fails/i);
   assert.match(privacy, /Signed-in sessions/i);
   assert.match(privacy, /Download records/i);
+  assert.equal(/\u2014/.test(privacy), false);
 });
 
 test("kit-config points at live Worker with PLACEHOLDER_MODE false", function () {
