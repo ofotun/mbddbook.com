@@ -4,3 +4,4 @@
 dist/
 *.sql
 !schema.sql
+!migrations/*.sql
