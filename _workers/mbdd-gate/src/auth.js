@@ -7,6 +7,7 @@ import {
 } from "./crypto.js";
 import {
   getMembershipGrant,
+  isMembershipGrantFresh,
   revokeMembershipGrant,
   upsertMembershipGrant
 } from "./grants.js";
@@ -163,7 +164,8 @@ export async function grantAccessAndCreateSession(db, env, email, kitSubscriberI
 /**
  * Validate bearer session and re-check Kit membership on every protected call.
  * Uses strongly consistent GET /subscribers/:id when the session stores an id.
- * Form membership prefers the D1 grant recorded at activation.
+ * Form membership trusts a fresh D1 grant only during GRANT_GRACE_SECONDS after
+ * activation (covers Kit list lag); after that, form membership is re-checked.
  * Fail closed if Kit is unavailable or subscriber is no longer eligible.
  */
 export async function requireAuthenticatedSession(db, env, request, kitVerify) {
@@ -198,6 +200,7 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
   }
 
   const grant = await getMembershipGrant(db, env, row.email);
+  const grantFresh = isMembershipGrantFresh(grant, env);
   const kitSubscriberId =
     row.kit_subscriber_id != null
       ? Number(row.kit_subscriber_id)
@@ -205,10 +208,7 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
 
   const membership = await verify(env, row.email, {
     kitSubscriberId: kitSubscriberId || null,
-    hasFormGrant: !!(
-      grant &&
-      String(grant.formId) === String(env.KIT_FORM_ID)
-    )
+    hasFormGrant: grantFresh
   });
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, row.email);
@@ -223,6 +223,8 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
   }
 
   // Backfill grant/session id for older sessions that still pass list checks.
+  // Refreshing granted_at here would wrongly extend the grace window forever,
+  // so only create a grant when none exists.
   if (membership.subscriberId && !grant) {
     try {
       await upsertMembershipGrant(db, env, row.email, membership.subscriberId);

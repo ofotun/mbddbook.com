@@ -77,6 +77,9 @@ function runFirst(sql, args, tables) {
   }
   if (
     sql.startsWith(
+      "SELECT kit_subscriber_id, form_id, granted_at FROM membership_grants"
+    ) ||
+    sql.startsWith(
       "SELECT email, kit_subscriber_id, form_id, granted_at FROM membership_grants"
     )
   ) {
@@ -200,12 +203,7 @@ function runExec(sql, args, tables) {
       kit_subscriber_id: args.length > 6 ? args[6] : null
     });
     changes = 1;
-  } else if (
-    sql.startsWith("INSERT INTO membership_grants") ||
-    sql.startsWith(
-      "INSERT INTO membership_grants (email_hash, email, kit_subscriber_id, form_id, granted_at)"
-    )
-  ) {
+  } else if (sql.startsWith("INSERT INTO membership_grants")) {
     const existing = tables.membership_grants.find(function (r) {
       return r.email_hash === args[0];
     });
@@ -224,6 +222,13 @@ function runExec(sql, args, tables) {
       });
     }
     changes = 1;
+  } else if (sql.startsWith("UPDATE membership_grants SET email = ''")) {
+    tables.membership_grants.forEach(function (r) {
+      if (r.email) {
+        r.email = "";
+        changes += 1;
+      }
+    });
   } else if (sql.startsWith("DELETE FROM membership_grants")) {
     const before = tables.membership_grants.length;
     tables.membership_grants = tables.membership_grants.filter(function (r) {

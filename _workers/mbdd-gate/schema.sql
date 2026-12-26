@@ -4,6 +4,7 @@
 --   migrations/002_safe_asset_replacement.sql
 --   migrations/003_login_token_purpose.sql
 --   migrations/004_membership_grants.sql
+--   migrations/005_grants_no_plaintext_email.sql
 
 CREATE TABLE IF NOT EXISTS login_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -30,9 +31,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   kit_subscriber_id INTEGER
 );
 
+-- Plaintext email is not retained on grants (hash + Kit id + form + time only).
+-- The empty `email` column remains for databases created via migration 004;
+-- new writes always store ''.
 CREATE TABLE IF NOT EXISTS membership_grants (
   email_hash TEXT PRIMARY KEY,
-  email TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
   kit_subscriber_id INTEGER NOT NULL,
   form_id TEXT NOT NULL,
   granted_at INTEGER NOT NULL

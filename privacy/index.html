@@ -199,13 +199,16 @@
               link from hello@bisonel.com via Zoho Mail EU. Clicking that link
               confirms you own the address, activates your weekly MbDD
               Newsletter subscription in Kit if needed, and signs you in.
-              Existing confirmed subscribers receive a sign-in link only. We
-              store only hashed access tokens, hashed session tokens, expiry
-              metadata, first name and purpose tied to the token, and rate-limit
-              counters in Cloudflare D1. While you are signed in, your browser
-              stores a session token in sessionStorage on mbddbook.com (not a
-              third-party tracking cookie). Replies are directed to
-              mbdd@bisonel.com.
+              Existing confirmed subscribers receive a sign-in link only.
+              Cloudflare D1 holds: hashed access-link tokens with the related
+              email address, first name, purpose, and expiry; signed-in session
+              records with your email address, a hashed session token, expiry,
+              and (when known) your Kit subscriber ID; short-lived membership
+              grant rows keyed by a hashed email (Kit subscriber ID, form ID,
+              and grant time — not a plaintext email address); and rate-limit
+              counters. While you are signed in, your browser stores a session
+              token in sessionStorage on mbddbook.com (not a third-party
+              tracking cookie). Replies are directed to mbdd@bisonel.com.
             </p>
             <p>
               <strong>Mode &amp; Innovation Tax Tool answers:</strong> Your
@@ -252,24 +255,41 @@
 
             <h2>How long we keep your data</h2>
             <p>
-              <strong>Newsletter records:</strong> Kept while you remain
+              <strong>Newsletter records (Kit):</strong> Kept while you remain
               subscribed and for a limited period afterwards where required for
               suppression lists and legal compliance.
             </p>
             <p>
               <strong>Access links:</strong> Single-use and expire
-              automatically after 15 minutes.
+              automatically after 15 minutes. Consumed or expired tokens are
+              not reused for access.
             </p>
             <p>
               <strong>Signed-in sessions:</strong> Expire automatically after a
-              limited period and can be ended immediately by clicking Sign out
-              or unsubscribing.
+              limited period (default 12 hours) and can be ended immediately by
+              clicking Sign out or unsubscribing. Session rows are revoked when
+              membership checks fail.
+            </p>
+            <p>
+              <strong>Membership grants:</strong> Created when access is
+              confirmed so new readers are not blocked by Kit list delay. A
+              grant only skips the form-membership re-check for a short grace
+              period after it is written (default 10 minutes). After that, form
+              membership is checked again; grants and sessions are deleted when
+              you unsubscribe, are removed from the newsletter form, sign out
+              in a way that clears eligibility, or otherwise fail a membership
+              check.
             </p>
             <p>
               <strong>Download records:</strong> Kept while needed to manage
               Book Preview and bundle version history and respond to subscriber
               support requests, then deleted or anonymised when no longer
               required.
+            </p>
+            <p>
+              <strong>Rate-limit counters:</strong> Short-lived buckets used to
+              prevent abuse; they roll with each rate-limit window (default one
+              hour).
             </p>
 
             <h2>Your rights under UK GDPR</h2>

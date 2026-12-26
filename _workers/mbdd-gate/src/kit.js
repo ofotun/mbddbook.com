@@ -223,7 +223,8 @@ export async function activateConfirmedSubscriber(env, email, firstName, referre
 /**
  * Verify access for an existing session or sign-in confirm.
  * Prefer strongly consistent GET-by-id when kitSubscriberId is known.
- * Form membership uses D1 grants first; list pagination is fallback only.
+ * hasFormGrant is true only during the short post-activation grace window;
+ * after that, form list pagination must confirm membership so removals revoke access.
  */
 export async function verifyConfirmedFormMember(env, email, options) {
   const opts = options || {};

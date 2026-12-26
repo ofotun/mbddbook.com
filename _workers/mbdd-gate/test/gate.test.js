@@ -31,7 +31,7 @@ import {
   revokeSessionsForEmail
 } from "../src/auth.js";
 import { allowedOrigins, corsHeaders } from "../src/cors.js";
-import { hashToken, normaliseEmail } from "../src/crypto.js";
+import { hashToken, normaliseEmail, nowSeconds } from "../src/crypto.js";
 import {
   activateConfirmedSubscriber,
   classifySubscriber,
@@ -39,6 +39,7 @@ import {
   getSubscriberById,
   verifyConfirmedFormMember
 } from "../src/kit.js";
+import { upsertMembershipGrant } from "../src/grants.js";
 import { clearZohoTokenCache, sendSignInEmail } from "../src/zoho.js";
 import { __test } from "../src/index.js";
 import { createMemoryDb } from "./memory-db.js";
@@ -813,6 +814,198 @@ test("unsubscribe via strongly consistent GET by id revokes session and grant", 
   assert.equal(auth.status, 403);
   assert.ok(db._tables.sessions[0].revoked_at);
   assert.equal(db._tables.membership_grants.length, 0);
+});
+
+test("membership grants store hashed email only (no plaintext address)", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  await upsertMembershipGrant(db, env, "secret.reader@example.com", 101);
+  assert.equal(db._tables.membership_grants.length, 1);
+  assert.equal(db._tables.membership_grants[0].email, "");
+  assert.ok(db._tables.membership_grants[0].email_hash);
+  assert.equal(
+    db._tables.membership_grants[0].email_hash.includes("@"),
+    false
+  );
+  assert.equal(db._tables.membership_grants[0].kit_subscriber_id, 101);
+});
+
+test("stale grant no longer skips form check; removed form member loses access", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db, GRANT_GRACE_SECONDS: "60" });
+  const email = "stale@example.com";
+  const session = await grantAccessAndCreateSession(db, env, email, 88);
+  db._tables.membership_grants[0].granted_at = nowSeconds() - 120;
+  let formHits = 0;
+
+  globalThis.fetch = mockKit({
+    "GET /subscribers/88": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 88,
+            email_address: email,
+            state: "active"
+          }
+        },
+        200
+      );
+    },
+    "GET /forms/12345/subscribers": function () {
+      formHits += 1;
+      return jsonResponse(
+        { subscribers: [], pagination: { has_next_page: false } },
+        200
+      );
+    }
+  });
+
+  const auth = await requireAuthenticatedSession(db, env, {
+    headers: {
+      get: function (name) {
+        if (name === "Authorization") return "Bearer " + session.sessionToken;
+        return null;
+      }
+    }
+  });
+  assert.equal(auth.ok, false);
+  assert.equal(auth.status, 403);
+  assert.ok(formHits >= 1);
+  assert.ok(db._tables.sessions[0].revoked_at);
+  assert.equal(db._tables.membership_grants.length, 0);
+});
+
+test("fresh grant still skips form list during grace window", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db, GRANT_GRACE_SECONDS: "600" });
+  const email = "grace@example.com";
+  const session = await grantAccessAndCreateSession(db, env, email, 89);
+  let formHits = 0;
+
+  globalThis.fetch = mockKit({
+    "GET /subscribers/89": function () {
+      return jsonResponse(
+        {
+          subscriber: {
+            id: 89,
+            email_address: email,
+            state: "active"
+          }
+        },
+        200
+      );
+    },
+    "GET /forms/12345/subscribers": function () {
+      formHits += 1;
+      return jsonResponse(
+        { subscribers: [], pagination: { has_next_page: false } },
+        200
+      );
+    }
+  });
+
+  const auth = await requireAuthenticatedSession(db, env, {
+    headers: {
+      get: function (name) {
+        if (name === "Authorization") return "Bearer " + session.sessionToken;
+        return null;
+      }
+    }
+  });
+  assert.equal(auth.ok, true);
+  assert.equal(formHits, 0);
+});
+
+test("legacy login/request email-only sends sign-in for confirmed members", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  clearZohoTokenCache();
+  const email = "legacy.member@example.com";
+  let zohoMails = 0;
+
+  globalThis.fetch = async function (url, options) {
+    const full = String(url);
+    if (full.includes("accounts.zoho.eu")) {
+      return jsonResponse({ access_token: "atok", expires_in: 3600 }, 200);
+    }
+    if (full.includes("mail.zoho.eu")) {
+      zohoMails += 1;
+      return jsonResponse({ status: { code: 200 } }, 200);
+    }
+    if (full.includes("email_address=legacy.member%40example.com")) {
+      return jsonResponse(
+        {
+          subscribers: [{ id: 19, email_address: email, state: "active" }]
+        },
+        200
+      );
+    }
+    if (full.includes("/forms/12345/subscribers")) {
+      return jsonResponse(
+        {
+          subscribers: [{ email_address: email }],
+          pagination: { has_next_page: false }
+        },
+        200
+      );
+    }
+    throw new Error("unexpected " + full);
+  };
+
+  const res = await __test.handleLegacyLoginRequest(
+    jsonRequest({ email: email }),
+    env,
+    new URL("https://mbdd-gate.example.workers.dev/api/login/request")
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).message, __test.GENERIC_ACCESS);
+  assert.equal(zohoMails, 1);
+  assert.equal(db._tables.login_tokens.length, 1);
+  assert.equal(db._tables.login_tokens[0].purpose, "signin");
+});
+
+test("legacy login/request email-only does not activate new readers without consent", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  clearZohoTokenCache();
+  let zohoMails = 0;
+
+  globalThis.fetch = async function (url) {
+    const full = String(url);
+    if (full.includes("accounts.zoho.eu")) {
+      return jsonResponse({ access_token: "atok", expires_in: 3600 }, 200);
+    }
+    if (full.includes("mail.zoho.eu")) {
+      zohoMails += 1;
+      return jsonResponse({ status: { code: 200 } }, 200);
+    }
+    if (full.includes("api.kit.com/v4/subscribers?email_address=")) {
+      return jsonResponse({ subscribers: [] }, 200);
+    }
+    throw new Error("unexpected " + full);
+  };
+
+  const res = await __test.handleLegacyLoginRequest(
+    jsonRequest({ email: "brand.new@gmail.com" }),
+    env,
+    new URL("https://mbdd-gate.example.workers.dev/api/login/request")
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).message, __test.GENERIC_ACCESS);
+  assert.equal(zohoMails, 0);
+  assert.equal(db._tables.login_tokens.length, 0);
+});
+
+test("access/request still requires first name and consent", async function () {
+  const db = createMemoryDb();
+  const env = envBase({ DB: db });
+  const res = await __test.handleAccessRequest(
+    jsonRequest({ email: "only.email@example.com" }),
+    env,
+    new URL("https://mbdd-gate.example.workers.dev/api/access/request")
+  );
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /first name|consent/i);
 });
 
 test("cancelled reader can reactivate through form add write response", async function () {
@@ -1739,6 +1932,21 @@ test("public site redirects /diagnostic/ to /tool/", function () {
   assert.match(redirect, /location\.replace/);
   assert.match(redirect, /location\.search/);
   assert.match(redirect, /location\.hash/);
+});
+
+test("privacy policy describes D1 grants, sessions, and retention without claiming hash-only storage", function () {
+  const privacy = readFileSync(
+    fileURLToPath(new URL("../../../privacy/index.html", import.meta.url)),
+    "utf8"
+  );
+  assert.equal(/store only hashed access tokens/i.test(privacy), false);
+  assert.match(privacy, /membership grant/i);
+  assert.match(privacy, /Kit subscriber ID/i);
+  assert.match(privacy, /hashed email/i);
+  assert.match(privacy, /short grace/i);
+  assert.match(privacy, /not a plaintext email address/i);
+  assert.match(privacy, /Signed-in sessions/i);
+  assert.match(privacy, /Download records/i);
 });
 
 test("kit-config points at live Worker with PLACEHOLDER_MODE false", function () {
