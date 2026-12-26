@@ -1,6 +1,8 @@
 # mbddbook.com
 
-Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Subtitle: *A Leadership Decision Framework for Continuous Technology Modernisation*. Static HTML/CSS/JS, ready for GitHub Pages.
+Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo Otun. Subtitle: *A Leadership Decision Framework for Continuous Technology Modernisation*. Published by **Bisonel Press** (imprint of Bisonel Ltd). Static HTML/CSS/JS, ready for GitHub Pages.
+
+Contact: **mbdd@bisonel.com**. Company number `14557664`. ICO registration `ZC271129`.
 
 Status shown on the site: **First edition, in final proof review, launching soon**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and launch pricing on the home page.
 
@@ -44,6 +46,7 @@ Then visit `http://localhost:8080/mbddbook.com/`.
 | `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
 | `contact/index.html` | Get notified placeholder (`/contact/`) |
+| `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
 | `js/kit-config.js` | Kit / Worker placeholder config for gated unlock |
 | `js/diagnostic.js` | Wizard scoring + gating form behaviour |
 | `workers/mbdd-gate/` | Cloudflare Worker blueprint (Kit double opt-in + R2 downloads) |
@@ -61,6 +64,8 @@ No build step required for the site. No analytics or trackers. Gated starter-pac
 
 ## Links
 
+- Book site email: mbdd@bisonel.com
 - Author site: https://otunfikayo.com
 - Advisory / workshops (email booking): https://otunfikayo.com/contact/
 - LinkedIn: https://linkedin.com/in/ofotun
+- Privacy: https://mbddbook.com/privacy/
