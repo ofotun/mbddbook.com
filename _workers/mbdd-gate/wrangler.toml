@@ -7,7 +7,7 @@ compatibility_date = "2024-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "mbdd-gate"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "658db57b-683e-4b81-83dd-3b72e808f971"
 
 # Non-secret defaults. Secrets via `wrangler secret put`.
 [vars]
@@ -28,7 +28,7 @@ ASSET_SAMPLE_TEMPLATES = "sample-templates"
 ASSET_WIZARD_APP = "wizard-app"
 ASSET_WIZARD_PANEL = "wizard-panel"
 OBJECT_KEY_BOOK_PREVIEW = "early-access/MbDD - Early Access Book Preview - v1.0.pdf"
-OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/MbDD - Starter Download Bundle - v1.2.zip"
+OBJECT_KEY_SAMPLE_TEMPLATES = "early-access/MbDD - Starter Download Bundle - v1.3.zip"
 OBJECT_KEY_WIZARD_APP = "early-access/wizard-app.js"
 OBJECT_KEY_WIZARD_PANEL = "early-access/wizard-panel.html"
 

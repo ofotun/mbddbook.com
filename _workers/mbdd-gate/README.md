@@ -16,7 +16,7 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 | Early-access option | Asset key | Object key (logical) | Notes |
 |---------------------|-----------|----------------------|-------|
 | Book preview | `book-preview` | `early-access/MbDD - Early Access Book Preview - v1.0.pdf` | 15 pages from book v4.4. Do not commit the PDF. |
-| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.2.zip` | Replaces v1.1. Do not commit the ZIP. |
+| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.3.zip` | Final starter bundle. Do not commit the ZIP. |
 | Wizard app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Not in git. |
 | Wizard panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Not in git. |
 
@@ -96,8 +96,7 @@ Only these exact HTTPS origins are allowed:
 
 ```bash
 cd _workers/mbdd-gate
-npx wrangler d1 create mbdd-gate
-# paste database_id into wrangler.toml
+# database_id is already set in wrangler.toml for D1 database mbdd-gate
 npx wrangler d1 execute mbdd-gate --remote --file=./schema.sql
 npx wrangler secret put KIT_API_KEY
 npx wrangler secret put KIT_FORM_ID
@@ -127,13 +126,13 @@ node scripts/upload-asset.mjs \
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
 ```
 
-Sample templates v1.2:
+Sample templates v1.3:
 
 ```bash
 node scripts/upload-asset.mjs \
   --key sample-templates \
-  --file "/secure/path/MbDD - Starter Download Bundle - v1.2.zip" \
-  --filename "MbDD - Starter Download Bundle - v1.2.zip" \
+  --file "/secure/path/MbDD - Starter Download Bundle - v1.3.zip" \
+  --filename "MbDD - Starter Download Bundle - v1.3.zip" \
   --content-type application/zip
 
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/sample-templates-....sql

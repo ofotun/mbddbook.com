@@ -472,18 +472,18 @@ test("D1_SQL_CHUNK_BYTES stays within SQL limit when hex-encoded", function () {
   assert.ok(D1_SQL_CHUNK_BYTES * 2 + overhead < 100000);
 });
 
-test("launch asset object keys use preview v1.0 and templates v1.2", function () {
+test("launch asset object keys use preview v1.0 and templates v1.3", function () {
   assert.equal(
     DEFAULT_FILENAMES["book-preview"],
     "MbDD - Early Access Book Preview - v1.0.pdf"
   );
   assert.equal(
     DEFAULT_FILENAMES["sample-templates"],
-    "MbDD - Starter Download Bundle - v1.2.zip"
+    "MbDD - Starter Download Bundle - v1.3.zip"
   );
   assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /v1\.0\.pdf$/);
-  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.2\.zip$/);
-  assert.equal(DEFAULT_OBJECT_KEYS["sample-templates"].includes("v1.1"), false);
+  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.3\.zip$/);
+  assert.equal(DEFAULT_OBJECT_KEYS["sample-templates"].includes("v1.2"), false);
 });
 
 test("public early-access client clears wizard on logout and invalid session", function () {

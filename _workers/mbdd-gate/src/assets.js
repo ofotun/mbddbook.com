@@ -15,14 +15,14 @@ export const DEFAULT_OBJECT_KEYS = {
   "book-preview":
     "early-access/MbDD - Early Access Book Preview - v1.0.pdf",
   "sample-templates":
-    "early-access/MbDD - Starter Download Bundle - v1.2.zip",
+    "early-access/MbDD - Starter Download Bundle - v1.3.zip",
   "wizard-app": "early-access/wizard-app.js",
   "wizard-panel": "early-access/wizard-panel.html"
 };
 
 export const DEFAULT_FILENAMES = {
   "book-preview": "MbDD - Early Access Book Preview - v1.0.pdf",
-  "sample-templates": "MbDD - Starter Download Bundle - v1.2.zip",
+  "sample-templates": "MbDD - Starter Download Bundle - v1.3.zip",
   "wizard-app": "wizard-app.js",
   "wizard-panel": "wizard-panel.html"
 };
