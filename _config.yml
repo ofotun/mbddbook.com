@@ -1,0 +1,23 @@
+# GitHub Pages (Jekyll): publish the static book site only.
+# Worker source lives under _workers/ and is excluded from the published site.
+# Do not re-add .nojekyll or Pages will expose _workers/.
+
+title: MbDD
+exclude:
+  - README.md
+  - _workers
+  - package.json
+  - package-lock.json
+  - node_modules
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+  - .gitignore
+  - "*.toml"
+  - "*.sql"
+  - LICENSE
+  - wrangler.toml
+
+# Keep the site as plain static HTML (no remote theme).
+theme: null
+plugins: []

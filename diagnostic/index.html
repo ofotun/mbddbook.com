@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Redirecting to the MbDD Tool</title>
+    <meta
+      name="description"
+      content="The Mode and Innovation Tax Tool has moved to https://mbddbook.com/tool/."
+    />
+    <link rel="canonical" href="https://mbddbook.com/tool/" />
+    <meta http-equiv="refresh" content="0;url=../tool/" />
+    <meta name="robots" content="noindex, follow" />
+    <script>
+      (function () {
+        var target = new URL("../tool/", window.location.href);
+        target.search = window.location.search || "";
+        target.hash = window.location.hash || "";
+        window.location.replace(target.toString());
+      })();
+    </script>
+  </head>
+  <body>
+    <main>
+      <p>
+        The Mode and Innovation Tax Tool has moved to
+        <a id="redirect-link" href="../tool/">https://mbddbook.com/tool/</a>.
+      </p>
+      <script>
+        (function () {
+          var link = document.getElementById("redirect-link");
+          if (!link) return;
+          var target = new URL("../tool/", window.location.href);
+          target.search = window.location.search || "";
+          target.hash = window.location.hash || "";
+          link.href = target.pathname + target.search + target.hash;
+          link.textContent = target.href;
+        })();
+      </script>
+    </main>
+  </body>
+</html>
