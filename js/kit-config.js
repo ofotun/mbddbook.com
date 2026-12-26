@@ -21,5 +21,5 @@ window.MBDD_KIT_CONFIG = Object.freeze({
 
   REFERRER: "https://mbddbook.com/tool/",
 
-  SESSION_STORAGE_KEY: "mbdd_early_access_session"
+  SESSION_STORAGE_KEY: "mbdd_tool_session"
 });

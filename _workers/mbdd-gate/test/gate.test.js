@@ -370,7 +370,7 @@ test("authorised downloads are recorded with exact version before serving", asyn
   assert.equal(db._tables.download_events[0].version, "1.1");
   assert.equal(
     db._tables.download_events[0].filename,
-    "MbDD Book Preview v1.1.pdf"
+    bookPreviewFilename("1.1")
   );
   await recordDownloadEvent(db, env, {
     email: "reader@example.com",
@@ -394,6 +394,22 @@ test("download recording fails closed when fields are incomplete", async functio
     });
   });
   assert.equal(db._tables.download_events.length, 0);
+});
+
+test("upload-asset.mjs requires --version for book-preview", function () {
+  const dir = mkdtempSync(join(tmpdir(), "mbdd-upload-"));
+  const binPath = join(dir, "preview.bin");
+  writeFileSync(binPath, randomBytes(1000));
+  const script = fileURLToPath(
+    new URL("../scripts/upload-asset.mjs", import.meta.url)
+  );
+  const missing = spawnSync(
+    process.execPath,
+    [script, "--key", "book-preview", "--file", binPath],
+    { encoding: "utf8" }
+  );
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr || "", /explicit --version/i);
 });
 
 test("upload-asset.mjs stages then promotes without deleting live content", function () {
@@ -638,10 +654,10 @@ test("e2e download records and names the exact version served during replacement
     db,
     {
       asset_key: "book-preview",
-      version: "1.1",
+      version: DEFAULT_BOOK_PREVIEW_VERSION,
       content_type: "application/pdf"
     },
-    new TextEncoder().encode("%PDF-1.1-old"),
+    new TextEncoder().encode("%PDF-1.2-live"),
     D1_SQL_CHUNK_BYTES
   );
 
@@ -680,24 +696,24 @@ test("e2e download records and names the exact version served during replacement
     "/api/download/book-preview"
   );
   assert.equal(resV1.status, 200);
-  assert.equal(resV1.headers.get("X-MbDD-Asset-Version"), "1.1");
+  assert.equal(resV1.headers.get("X-MbDD-Asset-Version"), "1.2");
   assert.equal(
     resV1.headers.get("Content-Disposition"),
-    'attachment; filename="MbDD Book Preview v1.1.pdf"'
+    'attachment; filename="MbDD Book Preview v1.2.pdf"'
   );
-  assert.equal(await resV1.text(), "%PDF-1.1-old");
-  assert.equal(db._tables.download_events[0].version, "1.1");
+  assert.equal(await resV1.text(), "%PDF-1.2-live");
+  assert.equal(db._tables.download_events[0].version, "1.2");
 
-  // Replace while another client could still be finishing a pinned v1 read.
+  // Replace while another client could still be finishing a pinned earlier read.
   const pinnedId = db._tables.download_events.length;
   await putAssetChunks(
     db,
     {
       asset_key: "book-preview",
-      version: "1.2",
+      version: "1.3",
       content_type: "application/pdf"
     },
-    new TextEncoder().encode("%PDF-1.2-new"),
+    new TextEncoder().encode("%PDF-1.3-new"),
     D1_SQL_CHUNK_BYTES
   );
   assert.ok(pinnedId >= 1);
@@ -708,21 +724,21 @@ test("e2e download records and names the exact version served during replacement
     "/api/download/book-preview"
   );
   assert.equal(resV2.status, 200);
-  assert.equal(resV2.headers.get("X-MbDD-Asset-Version"), "1.2");
+  assert.equal(resV2.headers.get("X-MbDD-Asset-Version"), "1.3");
   assert.equal(
     resV2.headers.get("X-MbDD-Asset-Label"),
-    "MbDD Book Preview v1.2"
+    "MbDD Book Preview v1.3"
   );
   assert.equal(
     resV2.headers.get("Content-Disposition"),
-    'attachment; filename="MbDD Book Preview v1.2.pdf"'
+    'attachment; filename="MbDD Book Preview v1.3.pdf"'
   );
-  assert.equal(await resV2.text(), "%PDF-1.2-new");
+  assert.equal(await resV2.text(), "%PDF-1.3-new");
   assert.equal(db._tables.download_events.length, 2);
-  assert.equal(db._tables.download_events[1].version, "1.2");
+  assert.equal(db._tables.download_events[1].version, "1.3");
   assert.equal(
     db._tables.download_events[1].filename,
-    "MbDD Book Preview v1.2.pdf"
+    "MbDD Book Preview v1.3.pdf"
   );
 });
 
@@ -833,31 +849,34 @@ test("D1_SQL_CHUNK_BYTES stays within SQL limit when hex-encoded", function () {
   assert.ok(D1_SQL_CHUNK_BYTES * 2 + overhead < 100000);
 });
 
-test("launch asset object keys use Book Preview v1.1 and templates v1.4", function () {
-  assert.equal(DEFAULT_BOOK_PREVIEW_VERSION, "1.1");
-  assert.equal(DEFAULT_FILENAMES["book-preview"], "MbDD Book Preview v1.1.pdf");
+test("launch asset object keys use Book Preview v1.2 and templates v1.5", function () {
+  assert.equal(DEFAULT_BOOK_PREVIEW_VERSION, "1.2");
+  assert.equal(DEFAULT_FILENAMES["book-preview"], "MbDD Book Preview v1.2.pdf");
   assert.equal(
     DEFAULT_FILENAMES["sample-templates"],
-    "MbDD - Starter Download Bundle - v1.4.zip"
+    "MbDD - Starter Download Bundle - v1.5.zip"
   );
   assert.equal(bookPreviewLabel("1.2"), "MbDD Book Preview v1.2");
   assert.equal(bookPreviewFilename("1.2"), "MbDD Book Preview v1.2.pdf");
-  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /MbDD Book Preview v1\.1\.pdf$/);
-  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.4\.zip$/);
+  assert.match(DEFAULT_OBJECT_KEYS["book-preview"], /MbDD Book Preview v1\.2\.pdf$/);
+  assert.match(DEFAULT_OBJECT_KEYS["sample-templates"], /v1\.5\.zip$/);
   assert.equal(/Early Access/i.test(DEFAULT_FILENAMES["book-preview"]), false);
 });
 
 test("public tool client clears tool UI on logout and invalid session", function () {
   const client = readFileSync(
-    fileURLToPath(new URL("../../../js/early-access.js", import.meta.url)),
+    fileURLToPath(new URL("../../../js/tool-access.js", import.meta.url)),
     "utf8"
   );
-  assert.match(client, /function clearWizard\s*\(/);
+  assert.match(client, /function clearTool\s*\(/);
   assert.match(client, /function invalidateSession\s*\(/);
-  assert.match(client, /clearWizard\(\)/);
-  assert.match(client, /ea-logout[\s\S]*clearWizard\(\)/);
+  assert.match(client, /clearTool\(\)/);
+  assert.match(client, /ea-logout[\s\S]*clearTool\(\)/);
   assert.match(client, /invalidateSession\(/);
+  assert.match(client, /\/api\/tool\/panel/);
+  assert.match(client, /\/api\/tool\/app\.js/);
   assert.match(client, /mbddbook\.com\/tool\//);
+  assert.equal(client.includes("/api/wizard/"), false);
   assert.equal(client.includes("wizard/diagnostic"), false);
 });
 

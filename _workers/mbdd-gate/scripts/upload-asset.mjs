@@ -61,13 +61,21 @@ if (!args.key || !args.file) {
   console.error(
     "Required: --key " +
       allowedKeys.join("|") +
-      " --file /path/to/bin [--version 1.1] [--object-key ...] [--filename ...] [--display-label ...] [--content-type ...] [--out /abs/path.sql] [--chunk-bytes 40000]"
+      " --file /path/to/bin [--version 1.2] [--object-key ...] [--filename ...] [--display-label ...] [--content-type ...] [--out /abs/path.sql] [--chunk-bytes 40000]\n" +
+      "Book Preview requires --version."
   );
   process.exit(1);
 }
 
 if (allowedKeys.indexOf(args.key) === -1) {
   console.error("Unknown --key. Use one of: " + allowedKeys.join(", "));
+  process.exit(1);
+}
+
+if (args.key === "book-preview" && !args.version) {
+  console.error(
+    "Book Preview uploads require an explicit --version (for example --version 1.2). Refusing to default."
+  );
   process.exit(1);
 }
 
@@ -82,9 +90,7 @@ if (!Number.isFinite(chunkSize) || chunkSize < 1000) {
 }
 
 const chunkCount = Math.max(1, Math.ceil(bytes.length / chunkSize) || 1);
-const version =
-  args.version ||
-  (args.key === "book-preview" ? DEFAULT_BOOK_PREVIEW_VERSION : null);
+const version = args.version || null;
 
 let objectKey = args["object-key"];
 let filename = args.filename;
@@ -95,6 +101,13 @@ if (args.key === "book-preview") {
   displayLabel = displayLabel || bookPreviewLabel(ver);
   filename = filename || bookPreviewFilename(ver);
   objectKey = objectKey || bookPreviewObjectKey(ver);
+} else if (args.key === "sample-templates" && version) {
+  filename =
+    filename ||
+    "MbDD - Starter Download Bundle - v" + version + ".zip";
+  displayLabel =
+    displayLabel || "MbDD Starter Download Bundle v" + version;
+  objectKey = objectKey || "early-access/" + filename;
 } else {
   objectKey = objectKey || DEFAULT_OBJECT_KEYS[args.key];
   filename = filename || DEFAULT_FILENAMES[args.key] || basename(args.file);

@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  var SESSION_KEY = "mbdd_early_access_session";
+  var SESSION_KEY = "mbdd_tool_session";
 
   function cfg() {
     var c = window.MBDD_KIT_CONFIG || {};
@@ -47,13 +47,13 @@
     }
   }
 
-  function clearWizard() {
-    var host = $("#ea-wizard-host");
+  function clearTool() {
+    var host = $("#ea-tool-host");
     if (host) {
       host.innerHTML = "";
       host.removeAttribute("data-loaded");
     }
-    document.querySelectorAll('script[data-mbdd-wizard="1"]').forEach(function (el) {
+    document.querySelectorAll('script[data-mbdd-tool="1"]').forEach(function (el) {
       el.remove();
     });
     if (window.MBDD_DIAGNOSTIC) {
@@ -67,7 +67,7 @@
 
   function invalidateSession(message) {
     setSession("");
-    clearWizard();
+    clearTool();
     setAuthedUi(false);
     if (message) {
       showStatus($("#ea-member-status") || $("#ea-login-status"), message, "error");
@@ -266,13 +266,13 @@
   }
 
   function loadTool() {
-    var host = $("#ea-wizard-host");
+    var host = $("#ea-tool-host");
     if (!host || host.getAttribute("data-loaded") === "1") return;
     var c = cfg();
     if (isPlaceholder(c) || !getSession()) return;
 
     Promise.all([
-      fetch(c.endpoint + "/api/wizard/panel", {
+      fetch(c.endpoint + "/api/tool/panel", {
         headers: { Authorization: "Bearer " + getSession(), Accept: "text/html" },
         cache: "no-store"
       }).then(function (r) {
@@ -282,7 +282,7 @@
         if (!r.ok) throw new Error("panel");
         return r.text();
       }),
-      fetch(c.endpoint + "/api/wizard/app.js", {
+      fetch(c.endpoint + "/api/tool/app.js", {
         headers: {
           Authorization: "Bearer " + getSession(),
           Accept: "application/javascript"
@@ -297,11 +297,11 @@
       })
     ])
       .then(function (parts) {
-        clearWizard();
+        clearTool();
         host.innerHTML = parts[0];
         host.setAttribute("data-loaded", "1");
         var script = document.createElement("script");
-        script.setAttribute("data-mbdd-wizard", "1");
+        script.setAttribute("data-mbdd-tool", "1");
         script.text = parts[1];
         document.body.appendChild(script);
       })
@@ -383,7 +383,7 @@
   function refreshSession() {
     var c = cfg();
     if (isPlaceholder(c) || !getSession()) {
-      clearWizard();
+      clearTool();
       setAuthedUi(false);
       return Promise.resolve(false);
     }
@@ -420,7 +420,7 @@
           });
         }
         setSession("");
-        clearWizard();
+        clearTool();
         setAuthedUi(false);
         showStatus($("#ea-login-status"), "Signed out.", "success");
       });

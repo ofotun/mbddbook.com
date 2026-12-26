@@ -46,11 +46,11 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `diagnostic/index.html` | Static redirect to `/tool/` (preserves query and hash) |
 | `master-template/index.html` | Master Template companion overview |
 | `author/index.html` | Author (`/author/`) |
-| `contact/index.html` | Get notified placeholder (`/contact/`) |
+| `contact/index.html` | Get notified / email updates (`/contact/`) |
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
 | `js/kit-config.js` | Worker endpoint placeholders (`PLACEHOLDER_MODE`; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |
-| `js/early-access.js` | Public subscribe / sign-in / download client |
+| `js/tool-access.js` | Public subscribe / sign-in / download client |
 | `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit DOI, Zoho magic links, private tool/files). Not published by Pages. |
 | `_config.yml` | Jekyll config; excludes `_workers/` |
 | `404.html` | Custom not-found page |

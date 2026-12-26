@@ -7,6 +7,7 @@
 
 import {
   ASSET_KEYS,
+  DEFAULT_BOOK_PREVIEW_VERSION,
   getAssetMeta,
   readAssetBytes,
   readAssetText,
@@ -89,11 +90,11 @@ async function route(request, env, ctx, url) {
   if (method === "GET" && path === "/api/session") {
     return handleSession(request, env);
   }
-  if (method === "GET" && path === "/api/wizard/app.js") {
-    return handleWizardJs(request, env);
+  if (method === "GET" && path === "/api/tool/app.js") {
+    return handleToolJs(request, env);
   }
-  if (method === "GET" && path === "/api/wizard/panel") {
-    return handleWizardPanel(request, env);
+  if (method === "GET" && path === "/api/tool/panel") {
+    return handleToolPanel(request, env);
   }
   if (method === "GET" && path.startsWith("/api/download/")) {
     return handleDownload(request, env, path);
@@ -143,7 +144,7 @@ async function handleSubscribe(request, env) {
   if (!isConfigured(env)) {
     return json(
       {
-        error: "Early access is not configured yet.",
+        error: "Subscriber access is not configured yet.",
         message: GENERIC_SUBSCRIBE
       },
       503
@@ -402,7 +403,7 @@ async function handleSession(request, env) {
   });
 }
 
-async function handleWizardJs(request, env) {
+async function handleToolJs(request, env) {
   if (!isConfigured(env)) {
     return json({ error: "Not configured." }, 503);
   }
@@ -418,7 +419,7 @@ async function handleWizardJs(request, env) {
     return json(
       {
         error:
-          "The MbDD Tool application is not uploaded yet. Load the wizard-app asset into D1."
+          "The MbDD Tool application is not uploaded yet. Ask the publisher to load the private tool app into D1."
       },
       404
     );
@@ -433,7 +434,7 @@ async function handleWizardJs(request, env) {
   });
 }
 
-async function handleWizardPanel(request, env) {
+async function handleToolPanel(request, env) {
   if (!isConfigured(env)) {
     return json({ error: "Not configured." }, 503);
   }
@@ -449,7 +450,7 @@ async function handleWizardPanel(request, env) {
     return json(
       {
         error:
-          "The MbDD Tool panel is not uploaded yet. Load the wizard-panel asset into D1."
+          "The MbDD Tool panel is not uploaded yet. Ask the publisher to load the private tool panel into D1."
       },
       404
     );
@@ -501,7 +502,9 @@ async function handleDownload(request, env, path) {
   const filename = asset.meta.filename || assetKey;
   const version =
     asset.meta.version ||
-    (assetKey === ASSET_KEYS.BOOK_PREVIEW ? "1.1" : "unknown");
+    (assetKey === ASSET_KEYS.BOOK_PREVIEW
+      ? DEFAULT_BOOK_PREVIEW_VERSION
+      : "unknown");
 
   try {
     await recordDownloadEvent(env.DB, env, {

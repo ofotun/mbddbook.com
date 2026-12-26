@@ -15,8 +15,8 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 
 | Option | Asset key | Object key (logical) | Notes |
 |--------|-----------|----------------------|-------|
-| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.1.pdf` | Version lives in D1 `asset_contents` (live via `asset_live`). Do not commit the PDF. |
-| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.4.zip` | Do not commit the ZIP. |
+| Book Preview | `book-preview` | `early-access/MbDD Book Preview v1.2.pdf` | Version lives in D1 `asset_contents` (live via `asset_live`). Do not commit the PDF. |
+| Sample templates | `sample-templates` | `early-access/MbDD - Starter Download Bundle - v1.5.zip` | Do not commit the ZIP. |
 | Tool app | `wizard-app` | `early-access/wizard-app.js` | Private D1 only. Internal key kept for compatibility. |
 | Tool panel | `wizard-panel` | `early-access/wizard-panel.html` | Private D1 only. Internal key kept for compatibility. |
 
@@ -30,8 +30,8 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 | `POST` | `/api/login/confirm` | none | Consumes token; creates session; redirects to `/tool/#access_token=...`. |
 | `POST` | `/api/logout` | bearer | Revokes session. |
 | `GET` | `/api/session` | bearer | Re-checks Kit; returns Book Preview version meta. Fail closed. |
-| `GET` | `/api/wizard/panel` | bearer | Private tool HTML from D1. |
-| `GET` | `/api/wizard/app.js` | bearer | Private tool JavaScript from D1. |
+| `GET` | `/api/tool/panel` | bearer | Private tool HTML from D1. |
+| `GET` | `/api/tool/app.js` | bearer | Private tool JavaScript from D1. |
 | `GET` | `/api/download/book-preview` | bearer | Records download, then streams D1 chunks. |
 | `GET` | `/api/download/sample-templates` | bearer | Records download, then streams D1 chunks. |
 | `GET` | `/health` | none | Liveness. |
@@ -42,11 +42,11 @@ Legacy unauthenticated `/api/download?token=` and `/api/kit-webhook` routes retu
 
 Version, public label, download filename, and download records all come from the **live** `asset_contents` row for `book-preview` (pointed to by `asset_live`):
 
-- `version` e.g. `1.1`
-- `display_label` e.g. `MbDD Book Preview v1.1`
-- `filename` e.g. `MbDD Book Preview v1.1.pdf`
+- `version` e.g. `1.2`
+- `display_label` e.g. `MbDD Book Preview v1.2`
+- `filename` e.g. `MbDD Book Preview v1.2.pdf`
 
-Do **not** claim a newer version on the site until that file is uploaded with matching `--version`.
+Book Preview uploads require an explicit `--version`. Do **not** claim a newer version on the site until that file is uploaded with matching `--version`.
 
 ### Safe replacement model
 
@@ -61,11 +61,11 @@ Downloads pin one `content_id` for the whole read, validate chunk count and byte
 
 Response headers `X-MbDD-Asset-Version` and `X-MbDD-Asset-Label` are CORS-exposed so the frontend can show the exact filename/version served.
 
-### Update procedure (example: move from v1.1 to v1.2)
+### Update procedure (example: replace Book Preview with a new version)
 
 1. Ensure migration `002_safe_asset_replacement.sql` has been applied once (see below).
 2. Obtain the new PDF outside git.
-3. Generate SQL (writes under `/tmp/mbdd-d1-uploads/`, never into the repo):
+3. Generate SQL (writes under `/tmp/mbdd-d1-uploads/`, never into the repo). `--version` is required for Book Preview:
 
 ```bash
 cd _workers/mbdd-gate
@@ -81,8 +81,8 @@ node scripts/upload-asset.mjs \
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
 ```
 
-5. Optionally set `BOOK_PREVIEW_VERSION = "1.2"` in `wrangler.toml` to match (D1 meta remains authoritative for served files).
-6. Smoke-test: sign in, confirm the download button shows `MbDD Book Preview v1.2`, download once, and verify a `download_events` row with `version = 1.2`.
+5. Optionally set `BOOK_PREVIEW_VERSION` in `wrangler.toml` to match (D1 meta remains authoritative for served files).
+6. Smoke-test: sign in, confirm the download button shows the new label, download once, and verify a matching `download_events` row.
 
 Each authorised download inserts into `download_events` (email, asset key, version, filename, timestamp) **before** bytes are returned. If recording fails, or the live content fails chunk/size validation, the Worker returns 503 and does not send the file.
 
@@ -161,14 +161,15 @@ Apply migration `002` before the first safe upload. Each generated SQL file stag
 ```bash
 node scripts/upload-asset.mjs \
   --key book-preview \
-  --file "/secure/path/MbDD Book Preview v1.1.pdf" \
-  --version 1.1
+  --file "/secure/path/MbDD Book Preview v1.2.pdf" \
+  --version 1.2
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/book-preview-....sql
 
 node scripts/upload-asset.mjs \
   --key sample-templates \
-  --file "/secure/path/MbDD - Starter Download Bundle - v1.4.zip" \
-  --filename "MbDD - Starter Download Bundle - v1.4.zip" \
+  --file "/secure/path/MbDD - Starter Download Bundle - v1.5.zip" \
+  --filename "MbDD - Starter Download Bundle - v1.5.zip" \
+  --version 1.5 \
   --content-type application/zip
 npx wrangler d1 execute mbdd-gate --remote --file=/tmp/mbdd-d1-uploads/sample-templates-....sql
 

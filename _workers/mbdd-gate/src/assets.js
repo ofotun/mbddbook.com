@@ -17,7 +17,8 @@ export const ASSET_KEYS = {
 };
 
 /** Current defaults. Book Preview version must match the privately stored file. */
-export const DEFAULT_BOOK_PREVIEW_VERSION = "1.1";
+export const DEFAULT_BOOK_PREVIEW_VERSION = "1.2";
+export const DEFAULT_SAMPLE_TEMPLATES_VERSION = "1.5";
 
 export function bookPreviewLabel(version) {
   return "MbDD Book Preview v" + String(version || DEFAULT_BOOK_PREVIEW_VERSION);
@@ -31,24 +32,46 @@ export function bookPreviewObjectKey(version) {
   return "early-access/" + bookPreviewFilename(version);
 }
 
+export function sampleTemplatesFilename(version) {
+  return (
+    "MbDD - Starter Download Bundle - v" +
+    String(version || DEFAULT_SAMPLE_TEMPLATES_VERSION) +
+    ".zip"
+  );
+}
+
+export function sampleTemplatesLabel(version) {
+  return (
+    "MbDD Starter Download Bundle v" +
+    String(version || DEFAULT_SAMPLE_TEMPLATES_VERSION)
+  );
+}
+
+export function sampleTemplatesObjectKey(version) {
+  return "early-access/" + sampleTemplatesFilename(version);
+}
+
 export const DEFAULT_OBJECT_KEYS = {
   "book-preview": bookPreviewObjectKey(DEFAULT_BOOK_PREVIEW_VERSION),
-  "sample-templates":
-    "early-access/MbDD - Starter Download Bundle - v1.4.zip",
+  "sample-templates": sampleTemplatesObjectKey(
+    DEFAULT_SAMPLE_TEMPLATES_VERSION
+  ),
   "wizard-app": "early-access/wizard-app.js",
   "wizard-panel": "early-access/wizard-panel.html"
 };
 
 export const DEFAULT_FILENAMES = {
   "book-preview": bookPreviewFilename(DEFAULT_BOOK_PREVIEW_VERSION),
-  "sample-templates": "MbDD - Starter Download Bundle - v1.4.zip",
+  "sample-templates": sampleTemplatesFilename(
+    DEFAULT_SAMPLE_TEMPLATES_VERSION
+  ),
   "wizard-app": "wizard-app.js",
   "wizard-panel": "wizard-panel.html"
 };
 
 export const DEFAULT_DISPLAY_LABELS = {
   "book-preview": bookPreviewLabel(DEFAULT_BOOK_PREVIEW_VERSION),
-  "sample-templates": "MbDD Starter Download Bundle v1.4"
+  "sample-templates": sampleTemplatesLabel(DEFAULT_SAMPLE_TEMPLATES_VERSION)
 };
 
 /** Safe SQL hex chunk size: 40000 raw bytes => 80000 hex chars (+ SQL wrapper) < 100 KB. */
