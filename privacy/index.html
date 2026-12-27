@@ -227,20 +227,50 @@
               when files are updated. Download records are never published.
             </p>
             <p>
-              <strong>Analytics and technical logs:</strong> This website does
-              not run advertising or third-party marketing trackers. Our service
-              providers (Cloudflare for Workers and D1, Kit, and Zoho Mail EU)
-              may process standard technical logs required to deliver and secure
-              the service.
+              <strong>Analytics (Google Analytics):</strong> We use Google
+              Analytics 4 to understand, in aggregate, how visitors use this
+              website, such as which pages are read, which links are followed,
+              and how far people scroll. Google Analytics only runs, and only
+              sets a cookie, if you click <strong>Accept analytics</strong> on
+              the cookie banner shown on every page. If you click
+              <strong>Reject analytics</strong>, or close the banner without
+              choosing, no Google Analytics request is ever made and no
+              analytics cookie is ever set. You can change or withdraw this
+              choice at any time using <strong>Manage analytics consent</strong>
+              in the footer of every page; withdrawing stops collection
+              immediately and deletes the analytics cookies already set on this
+              site.
+            </p>
+            <p>
+              Google Analytics is provided by Google Ireland Limited, acting as
+              our data processor. We do not send Google your name, email
+              address, login tokens, form contents, tool answers, or tool
+              results. Before anything is sent, we remove query strings and
+              page fragments (for example a sign-in link's one-time token)
+              from every page address and link destination we record. We never
+              send a Google Analytics User ID, and advertising-related signals
+              (<code>ad_storage</code>, <code>ad_user_data</code>,
+              <code>ad_personalization</code>, Google Signals, and ad
+              personalisation) are always switched off, because this website
+              does not use Google Ads, remarketing, or ad personalisation.
+            </p>
+            <p>
+              This website does not run any other advertising or third-party
+              marketing trackers. Our service providers (Cloudflare for Workers
+              and D1, Kit, and Zoho Mail EU) may process standard technical
+              logs required to deliver and secure the service.
             </p>
 
             <h2>Why we process your data (lawful basis)</h2>
             <p>
-              We process your personal data based on your explicit consent to
+              We process your personal data based on your explicit consent: to
               receive the weekly MbDD Newsletter and access subscriber
-              resources, and on legitimate interests where strictly necessary to
-              keep sign-in links secure, prevent abuse, and maintain accurate
-              download version records.
+              resources, and separately, to run Google Analytics on your
+              browser. We also rely on legitimate interests where strictly
+              necessary to keep sign-in links secure, prevent abuse, and
+              maintain accurate download version records. Newsletter consent
+              and analytics consent are recorded and can be withdrawn
+              separately from each other.
             </p>
 
             <h2>Unsubscribing and losing subscriber access</h2>
@@ -272,6 +302,27 @@
               Book Preview and bundle version history and respond to subscriber
               support requests, then deleted or anonymised when no longer
               required.
+            </p>
+            <p>
+              <strong>Analytics data:</strong> If you accept analytics cookies,
+              Google Analytics currently retains event-level data for up to 2
+              months, which is the current setting on this property. We may
+              review this setting in future for legitimate business reasons; if
+              it changes, we will update this policy to describe the new
+              period. Aggregated, non-identifying reports may be kept for
+              longer.
+            </p>
+
+            <h2>International data transfers</h2>
+            <p>
+              Google Analytics is provided by Google Ireland Limited and may
+              involve processing by Google group companies outside the UK,
+              including in the United States. Where this happens, Google relies
+              on the UK's International Data Transfer Addendum to the EU
+              Standard Contractual Clauses (or an equivalent safeguard) to
+              protect your data. Our other service providers (Cloudflare,
+              Kit, and Zoho Mail EU) may similarly process data outside the UK
+              under comparable safeguards.
             </p>
 
             <h2>Your rights under UK GDPR</h2>
@@ -344,10 +395,48 @@
               >Consulting (bisonel.com)</a
             >
           </li>
+          <li>
+            <button type="button" class="footer-consent-link" data-mbdd-consent-manage>
+              Manage analytics consent
+            </button>
+          </li>
         </ul>
       </div>
     </footer>
 
+    <div
+      id="mbdd-consent-banner"
+      class="consent-banner"
+      role="region"
+      aria-label="Analytics cookie consent"
+      hidden
+    >
+      <div class="consent-banner-inner">
+        <p class="consent-banner-copy">
+          We use Google Analytics to understand how visitors use this site, but
+          only once you accept. No analytics cookies are set and nothing is
+          sent to Google until you choose Accept. Read our
+          <a href="../privacy/">Privacy Policy</a> for details. You can change
+          this choice at any time from the footer.
+        </p>
+        <div class="consent-banner-actions">
+          <button type="button" id="mbdd-consent-reject" class="consent-btn">
+            Reject analytics
+          </button>
+          <button
+            type="button"
+            id="mbdd-consent-accept"
+            class="consent-btn consent-btn-accept"
+          >
+            Accept analytics
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="../js/analytics-config.js"></script>
+    <script src="../js/analytics-consent.js"></script>
+    <script src="../js/analytics.js"></script>
     <script src="../js/site-contact.js"></script>
     <script src="../js/main.js"></script>
   </body>
