@@ -1,0 +1,12 @@
+{
+  "name": "mbddbook-com-site-tests",
+  "private": true,
+  "description": "Browser tests for the public mbddbook.com static site (analytics consent, event tracking). Not part of the published GitHub Pages site; see _config.yml.",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "serve": "python3 -m http.server 4173"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.46.0"
+  }
+}
