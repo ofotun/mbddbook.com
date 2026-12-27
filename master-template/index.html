@@ -248,10 +248,48 @@
               >Consulting (bisonel.com)</a
             >
           </li>
+          <li>
+            <button type="button" class="footer-consent-link" data-mbdd-consent-manage>
+              Manage analytics consent
+            </button>
+          </li>
         </ul>
       </div>
     </footer>
 
+    <div
+      id="mbdd-consent-banner"
+      class="consent-banner"
+      role="region"
+      aria-label="Analytics cookie consent"
+      hidden
+    >
+      <div class="consent-banner-inner">
+        <p class="consent-banner-copy">
+          We use Google Analytics to understand how visitors use this site, but
+          only once you accept. No analytics cookies are set and nothing is
+          sent to Google until you choose Accept. Read our
+          <a href="../privacy/">Privacy Policy</a> for details. You can change
+          this choice at any time from the footer.
+        </p>
+        <div class="consent-banner-actions">
+          <button type="button" id="mbdd-consent-reject" class="consent-btn">
+            Reject analytics
+          </button>
+          <button
+            type="button"
+            id="mbdd-consent-accept"
+            class="consent-btn consent-btn-accept"
+          >
+            Accept analytics
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="../js/analytics-config.js"></script>
+    <script src="../js/analytics-consent.js"></script>
+    <script src="../js/analytics.js"></script>
     <script src="../js/site-contact.js"></script>
     <script src="../js/main.js"></script>
   </body>

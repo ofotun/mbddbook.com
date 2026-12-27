@@ -17,6 +17,10 @@ exclude:
   - "*.sql"
   - LICENSE
   - wrangler.toml
+  - tests
+  - playwright.config.js
+  - playwright-report
+  - test-results
 
 # Keep the site as plain static HTML (no remote theme).
 theme: null

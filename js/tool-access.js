@@ -8,6 +8,40 @@
 
   var SESSION_KEY = "mbdd_tool_session";
 
+  /* Set only when a hash access_token was just captured (a freshly verified
+     magic-link sign-in), so the "login" event fires once per new sign-in
+     and never on an ordinary restored session (page reload / revisit). */
+  var pendingNewSignIn = false;
+  var toolStartFired = false;
+
+  function track(name, params) {
+    if (typeof window.mbddTrack === "function") window.mbddTrack(name, params || {});
+  }
+
+  function trackException(type, context) {
+    if (typeof window.mbddTrackException === "function") {
+      window.mbddTrackException(type, context);
+    }
+  }
+
+  /** Fixed exception type for a failed fetch()/API call. Never pass raw error text. */
+  function trackHttpOutcome(context, status, networkError) {
+    if (networkError) {
+      trackException("network", context);
+    } else if (status === 401 || status === 403) {
+      trackException("authentication", context);
+    } else if (status >= 400 && status < 500) {
+      trackException("validation", context);
+    } else {
+      trackException("server", context);
+    }
+  }
+
+  var RESOURCE_TYPE_BY_ASSET = {
+    "book-preview": "book_preview",
+    "sample-templates": "starter_bundle"
+  };
+
   function cfg() {
     var c = window.MBDD_KIT_CONFIG || {};
     return {
@@ -94,6 +128,7 @@
     if (!match) return;
     var token = decodeURIComponent(match[1]);
     setSession(token);
+    pendingNewSignIn = true;
     history.replaceState(
       null,
       "",
@@ -206,6 +241,7 @@
       var consent = !!($("#ea-sub-consent") && $("#ea-sub-consent").checked);
 
       if (!email || !firstName || !consent) {
+        trackException("validation", "subscribe_form");
         showStatus(
           status,
           "Please enter your work email, your first name, and tick the consent box to continue.",
@@ -223,6 +259,8 @@
         return;
       }
 
+      track("newsletter_subscribe_attempt");
+
       api("/api/subscribe", {
         method: "POST",
         body: JSON.stringify({
@@ -235,6 +273,7 @@
       })
         .then(function (out) {
           if (!out.ok) {
+            trackHttpOutcome("subscribe_form", out.status, false);
             showStatus(
               status,
               friendlyError(
@@ -245,6 +284,7 @@
             );
             return;
           }
+          track("newsletter_request_accepted");
           showStatus(
             status,
             (out.data && out.data.message) ||
@@ -254,6 +294,7 @@
           showInboxChecklist();
         })
         .catch(function () {
+          trackHttpOutcome("subscribe_form", 0, true);
           showStatus(
             status,
             "We could not complete your request right now. Please try again in a moment.",
@@ -273,6 +314,7 @@
       var email =
         ($("#ea-login-email") && $("#ea-login-email").value.trim()) || "";
       if (!email) {
+        trackException("validation", "login_form");
         showStatus(
           status,
           "Please enter the email address you used to subscribe.",
@@ -288,12 +330,14 @@
         );
         return;
       }
+      track("sign_in_request");
       api("/api/login/request", {
         method: "POST",
         body: JSON.stringify({ email: email })
       })
         .then(function (out) {
           if (out.status === 503) {
+            trackException("server", "login_form");
             showStatus(
               status,
               friendlyError(
@@ -305,6 +349,7 @@
             return;
           }
           if (!out.ok) {
+            trackHttpOutcome("login_form", out.status, false);
             showStatus(
               status,
               friendlyError(
@@ -315,6 +360,7 @@
             );
             return;
           }
+          track("sign_in_request_accepted");
           showStatus(
             status,
             (out.data && out.data.message) ||
@@ -323,6 +369,7 @@
           );
         })
         .catch(function () {
+          trackHttpOutcome("login_form", 0, true);
           showStatus(
             status,
             "We could not complete your request right now. Please try again in a moment.",
@@ -349,6 +396,22 @@
       applyBookPreviewMeta(null);
       applySampleTemplatesMeta(null);
     }
+  }
+
+  function bindFirstToolInteraction(host) {
+    toolStartFired = false;
+    var events = ["click", "input", "change", "keydown"];
+    function onFirstInteraction() {
+      if (toolStartFired) return;
+      toolStartFired = true;
+      track("tool_start");
+      events.forEach(function (type) {
+        host.removeEventListener(type, onFirstInteraction, true);
+      });
+    }
+    events.forEach(function (type) {
+      host.addEventListener(type, onFirstInteraction, true);
+    });
   }
 
   function loadTool() {
@@ -390,8 +453,22 @@
         script.setAttribute("data-mbdd-tool", "1");
         script.text = parts[1];
         document.body.appendChild(script);
+        track("tool_loaded");
+        bindFirstToolInteraction(host);
+        bindToolCompleteListener(host);
       })
       .catch(function (err) {
+        if (err && err.auth) {
+          trackException("authentication", "tool_load");
+        } else {
+          /* "panel"/"app" are the fixed internal markers for a non-ok HTTP
+             response; anything else reaching here is a fetch()-level
+             network failure, never a raw error message. */
+          trackException(
+            err && (err.message === "panel" || err.message === "app") ? "server" : "network",
+            "tool_load"
+          );
+        }
         invalidateSession(
           err && err.auth
             ? "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
@@ -400,9 +477,27 @@
       });
   }
 
+  /**
+   * Listens for a "mbdd:tool-complete" event dispatched on #ea-tool-host by
+   * the private tool script (served privately from Cloudflare; its source is
+   * not in this public repository). Inert unless that script is updated to
+   * dispatch it with { detail: { completion_seconds } }. See README.md
+   * ("Analytics" / tool_complete) for why this cannot be invented here.
+   */
+  function bindToolCompleteListener(host) {
+    host.addEventListener("mbdd:tool-complete", function (event) {
+      var seconds = event && event.detail && event.detail.completion_seconds;
+      if (typeof seconds === "number" && isFinite(seconds) && seconds >= 0) {
+        track("tool_complete", { completion_seconds: Math.round(seconds) });
+      }
+    });
+  }
+
   function downloadAsset(assetKey) {
     var c = cfg();
     var status = $("#ea-member-status");
+    var resourceType = RESOURCE_TYPE_BY_ASSET[assetKey] || "unknown";
+    track("download_click", { resource_type: resourceType });
     if (isPlaceholder(c)) {
       showStatus(
         status,
@@ -412,6 +507,7 @@
       return;
     }
     if (!getSession()) {
+      trackException("authentication", "asset_download");
       showStatus(
         status,
         "Please sign in first to download your subscriber files.",
@@ -447,6 +543,9 @@
       })
       .then(function (file) {
         var url = URL.createObjectURL(file.blob);
+        /* This click triggers the browser's save dialog for the already
+           fetched blob; it is not a visitor interaction and is not tracked
+           as its own event (see README.md "download_click" vs "file_download"). */
         var a = document.createElement("a");
         a.href = url;
         a.download = file.filename;
@@ -454,6 +553,13 @@
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
+        var extMatch = String(file.filename || "").match(/\.([a-z0-9]+)$/i);
+        track("file_download", {
+          resource_type: resourceType,
+          file_name: file.filename,
+          file_extension: extMatch ? extMatch[1].toLowerCase() : "",
+          file_version: file.version || "unknown"
+        });
         showStatus(
           status,
           file.version
@@ -464,11 +570,13 @@
       })
       .catch(function (err) {
         if (err && err.auth) {
+          trackException("authentication", "asset_download");
           invalidateSession(
             "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
           );
           return;
         }
+        trackException(err instanceof TypeError ? "network" : "server", "asset_download");
         showStatus(
           status,
           friendlyError(
@@ -491,11 +599,17 @@
     return api("/api/session")
       .then(function (out) {
         if (!out.ok || !out.data.authenticated) {
+          trackException("authentication", "session_check");
+          pendingNewSignIn = false;
           invalidateSession(
             "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
           );
           showConfirmedBanner();
           return false;
+        }
+        if (pendingNewSignIn) {
+          pendingNewSignIn = false;
+          track("login", { method: "magic_link" });
         }
         setAuthedUi(true, out.data.email);
         applyBookPreviewMeta(out.data.assets || {});
@@ -504,6 +618,7 @@
         return true;
       })
       .catch(function () {
+        trackException("network", "session_check");
         invalidateSession(
           "We could not verify your session right now. Please request a fresh sign-in link in a moment."
         );
@@ -518,6 +633,7 @@
       logout.addEventListener("click", function () {
         var c = cfg();
         var token = getSession();
+        track("logout");
         if (!isPlaceholder(c) && token) {
           api("/api/logout", { method: "POST" }).catch(function () {
             /* ignore */
