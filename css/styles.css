@@ -837,6 +837,22 @@ h3 {
   color: var(--accent);
 }
 
+.footer-consent-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.footer-consent-link:hover {
+  color: var(--accent);
+}
+
 .error-page {
   min-height: calc(100vh - var(--nav-h));
   display: flex;
@@ -1476,5 +1492,99 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
   .wizard-progress-fill {
     transition: none;
+  }
+}
+
+/* Analytics consent banner */
+.consent-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  background: var(--ink);
+  color: #f3f4f6;
+  padding: 1.1rem 1.25rem;
+  box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+}
+
+.consent-banner-inner {
+  width: min(100% - 1rem, var(--max));
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.consent-banner-copy {
+  flex: 1 1 24rem;
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #e5e7eb;
+}
+
+.consent-banner-copy a {
+  color: #fff;
+  text-decoration-thickness: 1px;
+}
+
+.consent-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  flex: 0 0 auto;
+}
+
+.consent-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 0.3rem;
+  padding: 0.6rem 1.1rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: transparent;
+  color: #fff;
+  transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.consent-btn:hover {
+  border-color: #fff;
+}
+
+.consent-btn-accept {
+  background: #fff;
+  color: var(--ink);
+  border-color: #fff;
+}
+
+.consent-btn-accept:hover {
+  background: #e5e7eb;
+}
+
+.consent-manage-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .consent-banner-actions {
+    width: 100%;
+  }
+
+  .consent-btn {
+    flex: 1 1 auto;
+    text-align: center;
   }
 }
