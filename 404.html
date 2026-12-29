@@ -92,9 +92,71 @@
       .secondary-links a:hover {
         color: var(--accent-hover);
       }
+      .consent-banner {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 90;
+        background: var(--ink);
+        color: #f3f4f6;
+        padding: 1.1rem 1.25rem;
+        box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+      }
+      .consent-banner-inner {
+        width: min(100% - 1rem, 56rem);
+        margin-inline: auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .consent-banner-copy {
+        flex: 1 1 24rem;
+        margin: 0;
+        font-size: 0.92rem;
+        line-height: 1.55;
+        color: #e5e7eb;
+      }
+      .consent-banner-copy a {
+        color: #fff;
+      }
+      .consent-banner-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        flex: 0 0 auto;
+      }
+      .consent-btn {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        border-radius: 0.3rem;
+        padding: 0.6rem 1.1rem;
+        font: inherit;
+        font-size: 0.88rem;
+        font-weight: 500;
+        cursor: pointer;
+        background: transparent;
+        color: #fff;
+      }
+      .consent-btn-accept {
+        background: #fff;
+        color: var(--ink);
+        border-color: #fff;
+      }
+      .consent-manage-link {
+        background: none;
+        border: 0;
+        padding: 0;
+        font: inherit;
+        color: var(--muted);
+        text-decoration: underline;
+        cursor: pointer;
+      }
     </style>
   </head>
-  <body>
+  <body data-mbdd-page="404">
     <main id="main">
       <p class="eyebrow">404</p>
       <h1>We could not find that page</h1>
@@ -110,8 +172,46 @@
         <a data-master href="/master-template/">Master Template</a>
         ·
         <a data-contact href="/contact/">Contact</a>
+        ·
+        <button type="button" class="consent-manage-link" data-mbdd-consent-manage>
+          Manage analytics consent
+        </button>
       </p>
     </main>
+
+    <div
+      id="mbdd-consent-banner"
+      class="consent-banner"
+      role="region"
+      aria-label="Analytics cookie consent"
+      hidden
+    >
+      <div class="consent-banner-inner">
+        <p class="consent-banner-copy">
+          We use Google Analytics to understand how visitors use this site, but
+          only once you accept. No analytics cookies are set and nothing is
+          sent to Google until you choose Accept. Read our
+          <a data-privacy href="/privacy/">Privacy Policy</a> for details. You
+          can change this choice at any time from this page.
+        </p>
+        <div class="consent-banner-actions">
+          <button type="button" id="mbdd-consent-reject" class="consent-btn">
+            Reject analytics
+          </button>
+          <button
+            type="button"
+            id="mbdd-consent-accept"
+            class="consent-btn consent-btn-accept"
+          >
+            Accept analytics
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="/js/analytics-config.js"></script>
+    <script src="/js/analytics-consent.js"></script>
+    <script src="/js/analytics.js"></script>
     <script>
       (function () {
         var parts = location.pathname.split("/").filter(Boolean);
@@ -127,6 +227,9 @@
         });
         document.querySelectorAll("[data-contact]").forEach(function (el) {
           el.setAttribute("href", base + "contact/");
+        });
+        document.querySelectorAll("[data-privacy]").forEach(function (el) {
+          el.setAttribute("href", base + "privacy/");
         });
       })();
     </script>

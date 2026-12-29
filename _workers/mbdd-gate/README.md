@@ -243,6 +243,30 @@ cd _workers/mbdd-gate
 npm test
 ```
 
+## Analytics (documentation only - no code here has changed)
+
+The public site's GA4 event tracking (see the root `README.md` "Analytics"
+section) needs two signals this Worker does not currently provide. Neither
+has been implemented or deployed; this is a design note for a future change:
+
+- **Reliable `newsletter_confirmed`.** Today, Kit's confirmation email takes
+  the subscriber straight to `/tool/?confirmed=1`; that query parameter is
+  not verifiable client-side. A future `GET /confirm` route could receive the
+  Kit confirmation redirect first, call `verifyConfirmedFormMember` (already
+  used by `handleLoginRequest`), and only then redirect to
+  `/tool/?confirmed=1` with a short-lived signed marker the public client can
+  check before sending `newsletter_confirmed`. This needs a Kit confirmation
+  redirect URL change and a new Worker route; it is out of scope here.
+- **`tool_complete`.** This Worker only serves the private tool's static
+  panel/script (`/api/tool/panel`, `/api/tool/app.js`); the tool's actual
+  interactivity executes entirely from that fetched script in the visitor's
+  browser. For `tool_complete` to fire, the private tool script itself
+  (maintained outside this public repository) needs to dispatch a
+  `mbdd:tool-complete` custom DOM event on `#ea-tool-host` with
+  `{ detail: { completion_seconds } }` once it actually displays a completed
+  result. `js/tool-access.js` already listens for this event and is inert
+  until that script is updated.
+
 ## Security notes
 
 - Store only hashes of login and session tokens.

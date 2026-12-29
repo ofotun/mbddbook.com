@@ -26,11 +26,25 @@
     return Boolean(item && item.classList.contains("is-open"));
   }
 
+  var resourcesMenuLastOpenedAt = 0;
+  var RESOURCES_MENU_DEDUPE_MS = 1500;
+
+  function trackResourcesMenuOpen() {
+    var now = Date.now();
+    if (now - resourcesMenuLastOpenedAt < RESOURCES_MENU_DEDUPE_MS) return;
+    resourcesMenuLastOpenedAt = now;
+    if (typeof window.mbddTrack === "function") {
+      window.mbddTrack("resources_menu_open", {});
+    }
+  }
+
   function setSubmenuOpen(item, open) {
     if (!item) return;
+    var wasOpen = isSubmenuOpen(item);
     var btn = item.querySelector(".nav-submenu-toggle");
     item.classList.toggle("is-open", open);
     if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && !wasOpen) trackResourcesMenuOpen();
   }
 
   function closeAllSubmenus() {
@@ -45,6 +59,9 @@
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
       toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
       if (!open) closeAllSubmenus();
+      if (open && typeof window.mbddTrack === "function") {
+        window.mbddTrack("navigation_click", { placement: "mobile_menu_toggle" });
+      }
     });
 
     navList.querySelectorAll("a").forEach(function (link) {

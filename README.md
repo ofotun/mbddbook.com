@@ -51,6 +51,9 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `js/kit-config.js` | Live Worker endpoint (`PLACEHOLDER_MODE` false; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |
 | `js/tool-access.js` | Public one-step access / download client |
+| `js/analytics-config.js` | GA4 Measurement ID + consent storage settings (public identifiers, no secrets) |
+| `js/analytics-consent.js` | Consent banner logic, Consent Mode defaults, cookie cleanup on withdrawal |
+| `js/analytics.js` | Manual `page_view`, scroll/engagement tracking, click classification, `window.mbddTrack(...)` |
 | `_workers/mbdd-gate/` | Cloudflare Worker + D1 (Kit subscription after verified link, Zoho magic links, private tool/files). Not published by Pages. |
 | `_config.yml` | Jekyll config; excludes `_workers/` |
 | `404.html` | Custom not-found page |
@@ -63,7 +66,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `assets/og-cover.png` | Legacy Open Graph image |
 | `assets/mbdd-mark.png` | Brand mark |
 
-No build step required for the site. No analytics or trackers. Mode and Innovation Tax Tool questions, scoring, panel HTML, Book Preview PDF, and sample template ZIP binaries are **not** in the public tree; see `_workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live, Book Preview version updates, and migration steps (use `--remote` for production D1).
+No build step required for the site. Google Analytics 4 is used for aggregate usage analytics, but only after a visitor accepts the cookie consent banner; see "Analytics" below. No advertising or third-party marketing trackers. Mode and Innovation Tax Tool questions, scoring, panel HTML, Book Preview PDF, and sample template ZIP binaries are **not** in the public tree; see `_workers/mbdd-gate/README.md` for Kit + Zoho + D1 go-live, Book Preview version updates, and migration steps (use `--remote` for production D1).
 
 ## MbDD contact and sender
 
@@ -89,6 +92,90 @@ To change only the **technical sender**:
 2. Confirm Zoho can send from that From address with display name MbDD, then redeploy.
 
 Visible mailto links use `data-mbdd-*` attributes filled from `js/site-contact.js` via `js/main.js`.
+
+## Analytics
+
+Google Analytics 4 (Measurement ID `G-GZRBHMDDHV`, property 571732813) runs on
+mbddbook.com only, with its own UK GDPR / PECR consent banner, separate from
+newsletter consent.
+
+- GA4 (`gtag.js`) is never requested from the browser before a visitor clicks
+  **Accept analytics**. Rejecting, or leaving the banner unanswered, means no
+  Google request and no analytics cookie, ever.
+- Consent Mode defaults, and stays, fully denied for `ad_storage`,
+  `ad_user_data`, and `ad_personalization`. `allow_google_signals` and
+  `allow_ad_personalization_signals` are always `false`, and no `user_id` is
+  ever sent: this site does not use Google Ads, remarketing, or ad
+  personalisation.
+- The consent choice is stored in `localStorage` (`mbdd_analytics_consent`,
+  see `js/analytics-config.js`) for about 6 months, separately from the
+  newsletter subscription consent checkbox. **Manage analytics consent** in
+  the footer of every page reopens the banner at any time. Withdrawing stops
+  collection immediately and deletes the `_ga*` cookies for this site.
+- `page_location`, `page_referrer`, and every link destination sent to Google
+  have their query string and hash removed before sending, so a sign-in
+  link's one-time `#access_token=...` fragment can never reach Google,
+  regardless of script load order (the page's own JS also consumes and
+  clears that fragment on load).
+- Click tracking (`js/analytics.js`) classifies every link automatically, by
+  destination, into one event: `navigation_click`, `resources_menu_select`,
+  `cross_site_click` (links to bisonel.com / otunfikayo.com),
+  `outbound_click`, `contact_click`, `consulting_enquiry_click` (a `mailto:`
+  link whose subject mentions "consulting"), or `book_resource_click` (links
+  to `/tool/` or `/master-template/` outside the Resources menu). A future
+  book purchase/pre-order link only needs a `data-mbdd-purchase` attribute to
+  send `book_purchase_click`; it is never recorded as a GA4 purchase.
+- `js/tool-access.js` sends the subscriber-journey events. The combined
+  access form cannot tell a new subscriber from a returning one without
+  probing membership, so it maps onto the existing event names without
+  double counting:
+  - Missing email, first name, or consent: `exception` (validation) with
+    context `access_form`.
+  - Valid submit: `newsletter_subscribe_attempt`, then on success
+    `newsletter_request_accepted` only.
+  - The former separate `sign_in_request` / `sign_in_request_accepted`
+    events are not fired from this form (that would double-count the same
+    submission). Completing the magic link still fires `login`.
+  - Also: `logout`, `download_click`, `file_download`, `tool_loaded`,
+    `tool_start`, and fixed `exception` categories for HTTP/session
+    failures. `file_download` reads the file version from the
+    `X-MbDD-Asset-Version` response header rather than a hard-coded value.
+
+### Known limitations (not implemented here)
+
+- **`newsletter_confirmed` is not sent.** Kit's confirmation email link
+  returns the visitor to `/tool/?confirmed=1`, but that query parameter is
+  not proof that the email was confirmed (anyone can add it to a URL), so it
+  is not used as a tracking signal. Reliably detecting a new, confirmed
+  subscription would need the Kit confirmation link to redirect through the
+  Worker first, so the Worker can verify the subscription with Kit and issue
+  its own signed confirmation marker. **That is a Worker (`_workers/mbdd-gate`)
+  change and is out of scope for this PR; it has not been made or deployed.**
+- **`tool_complete` is not sent either**, for the same reason the private
+  tool's questions and scoring are not in this repository: there is no
+  reliable, inventable signal from the public client. `js/tool-access.js`
+  does listen for a `mbdd:tool-complete` custom event dispatched on
+  `#ea-tool-host` with `{ detail: { completion_seconds } }`, but it stays
+  inert until the privately hosted tool script (served from Cloudflare, not
+  in this repository) is updated to actually dispatch it. That update is a
+  remaining step outside this public repository, not a Worker routing
+  change.
+
+### Required GA4 Admin steps (outside this repository)
+
+These cannot be set from code and must be done in the GA4 Admin UI for
+property 571732813 before relying on the data:
+
+1. Under the `G-GZRBHMDDHV` web data stream, open **Enhanced measurement**
+   and turn off automatic **Page changes based on browser history events**,
+   **Scrolls**, **Outbound clicks**, **Site search**, **Video engagement**,
+   and **File downloads**. This site sends its own `scroll_depth`,
+   `outbound_click`, `cross_site_click`, and `file_download` events manually
+   to avoid duplicate or URL-leaking automatic events.
+2. Review the event-level data retention setting (currently the GA4 default
+   of 2 months). Do not change it to 14 months until that period is actually
+   confirmed as the intended setting; the privacy policy only states the
+   retention period actually in effect.
 
 ## Links
 

@@ -9,3 +9,8 @@
 .wrangler/
 node_modules/
 .DS_Store
+
+# Playwright test output (site tests under tests/, see package.json)
+/test-results/
+/playwright-report/
+/playwright/.cache/
