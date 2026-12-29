@@ -93,7 +93,8 @@ html {
 }
 
 #subscribe,
-#sign-in {
+#sign-in,
+#order {
   scroll-margin-top: calc(var(--nav-h) + 0.75rem);
 }
 
@@ -434,6 +435,20 @@ h3 {
   color: var(--ink);
 }
 
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  pointer-events: none;
+}
+
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
 .cta-row {
   display: flex;
   flex-wrap: wrap;
@@ -635,6 +650,19 @@ h3 {
   font-weight: 400;
   color: var(--ink);
   margin-bottom: 0.35rem;
+}
+
+.format-list .format-meta {
+  display: block;
+  margin-bottom: 0.85rem;
+}
+
+.format-list .format-order {
+  display: block;
+}
+
+.format-list .format-order .btn {
+  min-width: 8.5rem;
 }
 
 .page-hero {

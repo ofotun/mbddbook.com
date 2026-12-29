@@ -2,6 +2,7 @@
   "use strict";
 
   applySiteContact();
+  applyStoreLinks();
 
   var header = document.querySelector(".site-header");
   var toggle = document.querySelector(".nav-toggle");
@@ -229,5 +230,60 @@
       var prefix = el.getAttribute("data-mbdd-email-label") || "Email ";
       el.textContent = prefix + email;
     });
+  }
+
+  /**
+   * Upgrade [data-mbdd-order] controls from js/store-links.js.
+   * Format keys (kindle, paperback, hardcover): empty URL keeps a disabled
+   * button; a URL becomes an active link with data-mbdd-purchase.
+   * Hero key: disabled until any format URL exists, then links to #order
+   * (section jump only; no purchase analytics).
+   */
+  function applyStoreLinks() {
+    var cfg = window.MBDD_STORE_LINKS || {};
+    var formatKeys = ["kindle", "paperback", "hardcover"];
+    var hasAnyStoreUrl = formatKeys.some(function (key) {
+      return Boolean(String(cfg[key] || "").trim());
+    });
+
+    document.querySelectorAll("[data-mbdd-order]").forEach(function (el) {
+      var key = el.getAttribute("data-mbdd-order");
+      if (!key) return;
+
+      if (key === "hero") {
+        if (!hasAnyStoreUrl) return;
+        replaceOrderControl(el, {
+          href: "#order",
+          purchase: false,
+          orderKey: "hero"
+        });
+        return;
+      }
+
+      var url = String(cfg[key] || "").trim();
+      if (!url) return;
+      replaceOrderControl(el, {
+        href: url,
+        purchase: true,
+        orderKey: key,
+        external: true
+      });
+    });
+  }
+
+  function replaceOrderControl(el, opts) {
+    var a = document.createElement("a");
+    a.className = el.className;
+    a.textContent = (el.textContent || "Order now").trim() || "Order now";
+    a.href = opts.href;
+    a.setAttribute("data-mbdd-order", opts.orderKey);
+    if (opts.purchase) {
+      a.setAttribute("data-mbdd-purchase", "");
+    }
+    if (opts.external) {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+    el.replaceWith(a);
   }
 })();

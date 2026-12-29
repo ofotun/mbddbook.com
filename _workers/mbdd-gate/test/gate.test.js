@@ -1852,6 +1852,17 @@ test("approved public copy messages avoid internal infrastructure terms", functi
   );
   assert.match(home, /20 chapters and 6 parts/);
   assert.equal(home.includes("19 chapters"), false);
+  assert.match(home, /Published 1 January 2027/);
+  assert.match(home, /"datePublished":\s*"2027-01-01"/);
+  assert.match(home, /id="order"/);
+  assert.match(home, /data-mbdd-order="hero"/);
+  assert.match(home, /data-mbdd-order="kindle"/);
+  assert.match(home, /data-mbdd-order="paperback"/);
+  assert.match(home, /data-mbdd-order="hardcover"/);
+  assert.equal(home.includes("1 February 2027"), false);
+  assert.equal(home.includes("Purchase links will be published"), false);
+  assert.equal(home.includes("before the book launches"), false);
+  assert.equal(home.includes("Launch price"), false);
 
   const loginPage = readFileSync(
     fileURLToPath(new URL("../src/login-page.js", import.meta.url)),
@@ -1864,6 +1875,27 @@ test("approved public copy messages avoid internal infrastructure terms", functi
   assert.match(loginPage, /Request a new access link/);
   assert.match(loginPage, /fonts\/fonts\.css/);
   assert.match(loginPage, /tool\/#subscribe/);
+  assert.match(loginPage, /Published 1 January 2027/);
+  assert.equal(loginPage.includes("1 February 2027"), false);
+});
+
+test("store links config leaves Order now inactive until URLs are set", function () {
+  const store = readFileSync(
+    fileURLToPath(new URL("../../../js/store-links.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(store, /MBDD_STORE_LINKS/);
+  assert.match(store, /kindle:\s*""/);
+  assert.match(store, /paperback:\s*""/);
+  assert.match(store, /hardcover:\s*""/);
+
+  const mainJs = readFileSync(
+    fileURLToPath(new URL("../../../js/main.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(mainJs, /applyStoreLinks/);
+  assert.match(mainJs, /data-mbdd-purchase/);
+  assert.match(mainJs, /#order/);
 });
 
 test("reader-facing Worker errors avoid terse technical phrases", function () {
