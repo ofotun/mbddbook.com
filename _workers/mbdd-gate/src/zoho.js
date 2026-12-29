@@ -81,7 +81,7 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
 
   const content = [
     "<p>Hi,</p>",
-    "<p>Your single-use link for the <strong>MbDD Mode &amp; Innovation Tax Tool</strong>, <strong>MbDD Book Preview v1.3</strong>, and <strong>Starter Download Bundle v1.6</strong> is ready.</p>",
+    "<p>Your single-use link for the <strong>MbDD Mode &amp; Innovation Tax Tool</strong>, <strong>MbDD Book Preview v1.4</strong>, and <strong>Starter Download Bundle v1.7</strong> is ready.</p>",
     "<p>Clicking this link confirms your email address, activates your weekly MbDD Newsletter subscription if needed, and signs you in.</p>",
     '<p><a href="' +
       escapeHtml(signInUrl) +

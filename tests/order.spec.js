@@ -154,4 +154,56 @@ test.describe("Order now buttons", () => {
     expect(body).not.toContain("Purchase links will be published");
     expect(body).not.toContain("before the book launches");
   });
+
+  test("formats section shows ISBNs and Order now without book prices", async ({
+    page
+  }) => {
+    await page.goto("/");
+    const order = page.locator("#order");
+    await expect(order).toBeVisible();
+
+    await expect(order.getByText("Kindle eBook", { exact: true })).toBeVisible();
+    await expect(
+      order.getByText("Paperback (6\" x 9\" Standard Colour)", { exact: true })
+    ).toBeVisible();
+    await expect(
+      order.getByText("Hardcover (6\" x 9\" Premium Colour)", { exact: true })
+    ).toBeVisible();
+
+    await expect(
+      order.getByText("ISBN 978-1-0657184-2-0", { exact: true })
+    ).toBeVisible();
+    await expect(
+      order.getByText("ISBN 978-1-0657184-0-6", { exact: true })
+    ).toBeVisible();
+    await expect(
+      order.getByText("ISBN 978-1-0657184-1-3", { exact: true })
+    ).toBeVisible();
+
+    const orderText = await order.innerText();
+    expect(orderText).not.toMatch(/Price/i);
+    expect(orderText).not.toContain("£");
+    expect(orderText).not.toContain("$");
+    expect(orderText).not.toContain("8.99");
+    expect(orderText).not.toContain("9.99");
+    expect(orderText).not.toContain("18.99");
+    expect(orderText).not.toContain("24.99");
+    expect(orderText).not.toContain("32.99");
+    expect(orderText).not.toContain("42.99");
+
+    await expect(order.locator('[data-mbdd-order="kindle"]')).toHaveText(
+      /Order now/
+    );
+    await expect(order.locator('[data-mbdd-order="paperback"]')).toHaveText(
+      /Order now/
+    );
+    await expect(order.locator('[data-mbdd-order="hardcover"]')).toHaveText(
+      /Order now/
+    );
+
+    const html = await page.content();
+    expect(html).not.toContain('"price"');
+    expect(html).not.toContain("priceCurrency");
+    expect(html).not.toContain('"@type": "Offer"');
+  });
 });
