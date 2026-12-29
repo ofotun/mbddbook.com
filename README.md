@@ -4,7 +4,7 @@ Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo O
 
 Public contact: **mbdd@bisonel.com** (Zoho alias of hello@bisonel.com). Technical sign-in From address remains configurable separately. Company number `14557664`. ICO registration `ZC271129`.
 
-Status shown on the site: **First edition, published 1 January 2027**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and pricing on the home page. Order now buttons live on the home page hero and in the `#order` formats section; store URLs are configured in `js/store-links.js` (empty until each retailer link is ready).
+Status shown on the site: **First edition, published 1 January 2027**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs on the home page (no public prices). Order now buttons live on the home page hero and in the `#order` formats section; store URLs are configured in `js/store-links.js` (empty until each retailer link is ready).
 
 ## Preview locally
 
@@ -96,7 +96,7 @@ Visible mailto links use `data-mbdd-*` attributes filled from `js/site-contact.j
 
 ## Order now / store links
 
-The home page shows an **Order now** button in the hero and one per format in the `#order` section (`https://mbddbook.com/#order`). ISBNs and prices stay in the HTML; only the retailer URLs live in config.
+The home page shows an **Order now** button in the hero and one per format in the `#order` section (`https://mbddbook.com/#order`). Format names and ISBNs stay in the HTML; book prices are not shown publicly. Only the retailer URLs live in config.
 
 1. Open `js/store-links.js`.
 2. Set the URL for each format that is live, for example:

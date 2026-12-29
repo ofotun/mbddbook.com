@@ -1863,6 +1863,21 @@ test("approved public copy messages avoid internal infrastructure terms", functi
   assert.equal(home.includes("Purchase links will be published"), false);
   assert.equal(home.includes("before the book launches"), false);
   assert.equal(home.includes("Launch price"), false);
+  assert.equal(home.includes("Price £"), false);
+  assert.equal(home.includes('"price"'), false);
+  assert.equal(home.includes("priceCurrency"), false);
+  assert.equal(home.includes('"@type": "Offer"'), false);
+  assert.equal(home.includes('"offers"'), false);
+  assert.equal(home.includes("£8.99"), false);
+  assert.equal(home.includes("£18.99"), false);
+  assert.equal(home.includes("£32.99"), false);
+  assert.equal(home.includes("$9.99"), false);
+  assert.equal(home.includes("$24.99"), false);
+  assert.equal(home.includes("$42.99"), false);
+  assert.match(home, /ISBN 978-1-0657184-2-0/);
+  assert.match(home, /ISBN 978-1-0657184-0-6/);
+  assert.match(home, /ISBN 978-1-0657184-1-3/);
+  assert.match(home, /Order now/);
 
   const loginPage = readFileSync(
     fileURLToPath(new URL("../src/login-page.js", import.meta.url)),
