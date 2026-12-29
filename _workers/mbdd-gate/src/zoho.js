@@ -59,6 +59,10 @@ export function clearZohoTokenCache() {
   cachedExpiresAt = 0;
 }
 
+/**
+ * One email for both new and returning readers. Copy does not reveal whether
+ * the address was already subscribed.
+ */
 export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   const fetchFn = fetchImpl || fetch;
   if (!env.ZOHO_ACCOUNT_ID) {
@@ -77,14 +81,15 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
 
   const content = [
     "<p>Hi,</p>",
-    "<p>Your single-use sign-in link for the <strong>MbDD Mode &amp; Innovation Tax Tool</strong>, <strong>MbDD Book Preview v1.3</strong>, and <strong>Starter Download Bundle v1.6</strong> is ready.</p>",
+    "<p>Your single-use link for the <strong>MbDD Mode &amp; Innovation Tax Tool</strong>, <strong>MbDD Book Preview v1.3</strong>, and <strong>Starter Download Bundle v1.6</strong> is ready.</p>",
+    "<p>Clicking this link confirms your email address, activates your weekly MbDD Newsletter subscription if needed, and signs you in.</p>",
     '<p><a href="' +
       escapeHtml(signInUrl) +
-      '"><strong>Sign in to your MbDD resources</strong></a></p>',
+      '"><strong>Confirm email and open your MbDD resources</strong></a></p>',
     "<p><strong>Good to know:</strong></p>",
     "<ul>",
     "<li>This link works once and expires after 15 minutes.</li>",
-    "<li>Clicking the link opens a quick confirmation button before signing you in.</li>",
+    "<li>Clicking the link opens a quick confirmation button before signing you in. That step protects your link from automated email checks.</li>",
     "<li>If you did not request this email, you can safely ignore it.</li>",
     "</ul>",
     "<p>Need help? Simply reply to this email (" +
@@ -97,7 +102,7 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   const payload = {
     fromAddress: from,
     toAddress: toEmail,
-    subject: "Your MbDD sign-in link (valid for 15 minutes)",
+    subject: "Your MbDD access link (valid for 15 minutes)",
     content: content,
     mailFormat: "html"
   };

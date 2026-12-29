@@ -116,12 +116,12 @@ test.describe("Analytics consent and event tracking", () => {
     await page.click("#mbdd-consent-reject");
     await expect(page.locator("#mbdd-consent-banner")).toBeHidden();
 
-    await expect(page.locator("#ea-sub-consent")).not.toBeChecked();
+    await expect(page.locator("#ea-access-consent")).not.toBeChecked();
 
     await page.click("[data-mbdd-consent-manage]");
     await expect(page.locator("#mbdd-consent-banner")).toBeVisible();
 
-    await expect(page.locator("#ea-sub-consent")).not.toBeChecked();
+    await expect(page.locator("#ea-access-consent")).not.toBeChecked();
   });
 
   test("withdrawing consent after acceptance stops further events and clears GA cookies", async ({

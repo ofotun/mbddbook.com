@@ -1,7 +1,16 @@
 /**
  * Public subscriber client for /tool/.
- * Handles subscribe, magic-link request, session bearer token, and loading the
- * private MbDD Tool + downloads from the Worker after confirmed subscription.
+ * Handles the one-step access form, session bearer token, and loading the
+ * private MbDD Tool + downloads from the Worker after email verification.
+ *
+ * Analytics mapping for the combined form (see root README.md "Analytics"):
+ * the client cannot tell a new subscriber from a returning one without
+ * probing membership, so each valid submit fires newsletter_subscribe_attempt
+ * then (on success) newsletter_request_accepted only. The former separate
+ * sign_in_request / sign_in_request_accepted events are not fired from this
+ * form, to avoid double counting. Magic-link completion still fires login.
+ * Missing email, first name, or consent fires a validation exception with
+ * context access_form.
  */
 (function () {
   "use strict";
@@ -112,13 +121,16 @@
     return text;
   }
 
+  function guestStatusEl() {
+    return $("#ea-access-status");
+  }
+
   function invalidateSession(message) {
     setSession("");
     clearTool();
     setAuthedUi(false);
     if (message) {
-      /* Always use the signed-out status line; #ea-member-status is hidden. */
-      showStatus($("#ea-login-status"), message, "error");
+      showStatus(guestStatusEl(), message, "error");
     }
   }
 
@@ -144,23 +156,10 @@
   }
 
   function showInboxChecklist() {
-    var checklist = $("#ea-subscribe-checklist");
-    var form = $("#ea-subscribe-form");
+    var checklist = $("#ea-access-checklist");
+    var form = $("#ea-access-form");
     if (form) form.hidden = true;
     if (checklist) checklist.hidden = false;
-  }
-
-  function showConfirmedBanner() {
-    if (getSession()) return;
-    var params;
-    try {
-      params = new URLSearchParams(window.location.search || "");
-    } catch (e) {
-      return;
-    }
-    if (params.get("confirmed") !== "1") return;
-    var banner = $("#ea-confirmed-banner");
-    if (banner) banner.hidden = false;
   }
 
   function api(path, options) {
@@ -228,23 +227,28 @@
       "Download Starter Download Bundle v" + version + " (ZIP)";
   }
 
-  function bindSubscribe() {
-    var form = $("#ea-subscribe-form");
-    var status = $("#ea-subscribe-status");
+  function bindAccessForm() {
+    var form = $("#ea-access-form");
+    var status = guestStatusEl();
     if (!form) return;
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       var c = cfg();
-      var email = ($("#ea-sub-email") && $("#ea-sub-email").value.trim()) || "";
+      var email =
+        ($("#ea-access-email") && $("#ea-access-email").value.trim()) || "";
       var firstName =
-        ($("#ea-sub-first-name") && $("#ea-sub-first-name").value.trim()) || "";
-      var consent = !!($("#ea-sub-consent") && $("#ea-sub-consent").checked);
+        ($("#ea-access-first-name") &&
+          $("#ea-access-first-name").value.trim()) ||
+        "";
+      var consent = !!(
+        $("#ea-access-consent") && $("#ea-access-consent").checked
+      );
 
       if (!email || !firstName || !consent) {
-        trackException("validation", "subscribe_form");
+        trackException("validation", "access_form");
         showStatus(
           status,
-          "Please enter your work email, your first name, and tick the consent box to continue.",
+          "Please enter your email address, your first name, and tick the consent box to continue.",
           "error"
         );
         return;
@@ -259,9 +263,11 @@
         return;
       }
 
+      /* One attempt event only: newsletter_* covers consent + access request
+         without probing membership or also firing sign_in_request. */
       track("newsletter_subscribe_attempt");
 
-      api("/api/subscribe", {
+      api("/api/access/request", {
         method: "POST",
         body: JSON.stringify({
           email: email,
@@ -272,8 +278,20 @@
         })
       })
         .then(function (out) {
+          if (out.status === 503) {
+            trackException("server", "access_form");
+            showStatus(
+              status,
+              friendlyError(
+                (out.data && (out.data.error || out.data.message)) || "",
+                "We are temporarily unable to process access requests. Please try again in a few minutes."
+              ),
+              "error"
+            );
+            return;
+          }
           if (!out.ok) {
-            trackHttpOutcome("subscribe_form", out.status, false);
+            trackHttpOutcome("access_form", out.status, false);
             showStatus(
               status,
               friendlyError(
@@ -288,88 +306,13 @@
           showStatus(
             status,
             (out.data && out.data.message) ||
-              "Check your inbox. If that email address can be subscribed, we have sent you a confirmation email. Click the link inside to confirm, then sign in below.",
+              "Check your inbox. If that address can receive email from us, we have sent a single-use access link from hello@bisonel.com. It expires in 15 minutes.",
             "success"
           );
           showInboxChecklist();
         })
         .catch(function () {
-          trackHttpOutcome("subscribe_form", 0, true);
-          showStatus(
-            status,
-            "We could not complete your request right now. Please try again in a moment.",
-            "error"
-          );
-        });
-    });
-  }
-
-  function bindLogin() {
-    var form = $("#ea-login-form");
-    var status = $("#ea-login-status");
-    if (!form) return;
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var c = cfg();
-      var email =
-        ($("#ea-login-email") && $("#ea-login-email").value.trim()) || "";
-      if (!email) {
-        trackException("validation", "login_form");
-        showStatus(
-          status,
-          "Please enter the email address you used to subscribe.",
-          "error"
-        );
-        return;
-      }
-      if (isPlaceholder(c)) {
-        showStatus(
-          status,
-          "Subscriber sign-in is temporarily unavailable while updates are in progress. Please check back shortly or email mbdd@bisonel.com.",
-          "preview"
-        );
-        return;
-      }
-      track("sign_in_request");
-      api("/api/login/request", {
-        method: "POST",
-        body: JSON.stringify({ email: email })
-      })
-        .then(function (out) {
-          if (out.status === 503) {
-            trackException("server", "login_form");
-            showStatus(
-              status,
-              friendlyError(
-                (out.data && out.data.error) || "",
-                "We are temporarily unable to verify subscriptions. Please try again in a few minutes."
-              ),
-              "error"
-            );
-            return;
-          }
-          if (!out.ok) {
-            trackHttpOutcome("login_form", out.status, false);
-            showStatus(
-              status,
-              friendlyError(
-                (out.data && (out.data.error || out.data.message)) || "",
-                "We could not complete your request right now. Please try again in a moment."
-              ),
-              "error"
-            );
-            return;
-          }
-          track("sign_in_request_accepted");
-          showStatus(
-            status,
-            (out.data && out.data.message) ||
-              "Check your inbox. If your subscription is confirmed, we have emailed you a single-use sign-in link from hello@bisonel.com. It expires in 15 minutes.",
-            "success"
-          );
-        })
-        .catch(function () {
-          trackHttpOutcome("login_form", 0, true);
+          trackHttpOutcome("access_form", 0, true);
           showStatus(
             status,
             "We could not complete your request right now. Please try again in a moment.",
@@ -385,13 +328,11 @@
     var emailEl = $("#ea-member-email");
     var returning = $("#ea-guest-returning");
     var guestPitch = $("#ea-guest-hero-pitch");
-    var banner = $("#ea-confirmed-banner");
     if (guest) guest.hidden = !!authed;
     if (member) member.hidden = !authed;
     if (emailEl && email) emailEl.textContent = email;
     if (returning) returning.hidden = !!authed;
     if (guestPitch) guestPitch.hidden = !!authed;
-    if (authed && banner) banner.hidden = true;
     if (!authed) {
       applyBookPreviewMeta(null);
       applySampleTemplatesMeta(null);
@@ -471,8 +412,8 @@
         }
         invalidateSession(
           err && err.auth
-            ? "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
-            : "We could not load the Mode & Innovation Tax Tool just now. Please refresh the page or sign in again."
+            ? "Your session has ended or your subscription is no longer active. Submit the form below for a fresh access link, and tick the consent box if you need to rejoin the newsletter."
+            : "We could not load the Mode & Innovation Tax Tool just now. Please refresh the page or request a fresh access link."
         );
       });
   }
@@ -572,7 +513,7 @@
         if (err && err.auth) {
           trackException("authentication", "asset_download");
           invalidateSession(
-            "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
+            "Your session has ended or your subscription is no longer active. Submit the form below for a fresh access link, and tick the consent box if you need to rejoin the newsletter."
           );
           return;
         }
@@ -593,7 +534,6 @@
     if (isPlaceholder(c) || !getSession()) {
       clearTool();
       setAuthedUi(false);
-      showConfirmedBanner();
       return Promise.resolve(false);
     }
     return api("/api/session")
@@ -602,9 +542,8 @@
           trackException("authentication", "session_check");
           pendingNewSignIn = false;
           invalidateSession(
-            "Your session has ended or your subscription is no longer active. Request a new sign-in link below, or re-subscribe if you recently unsubscribed."
+            "Your session has ended or your subscription is no longer active. Submit the form below for a fresh access link, and tick the consent box if you need to rejoin the newsletter."
           );
-          showConfirmedBanner();
           return false;
         }
         if (pendingNewSignIn) {
@@ -620,9 +559,8 @@
       .catch(function () {
         trackException("network", "session_check");
         invalidateSession(
-          "We could not verify your session right now. Please request a fresh sign-in link in a moment."
+          "We could not verify your session right now. Please request a fresh access link in a moment."
         );
-        showConfirmedBanner();
         return false;
       });
   }
@@ -642,7 +580,7 @@
         setSession("");
         clearTool();
         setAuthedUi(false);
-        showStatus($("#ea-login-status"), "You have been signed out.", "success");
+        showStatus(guestStatusEl(), "You have been signed out.", "success");
       });
     }
     document.querySelectorAll("[data-ea-download]").forEach(function (btn) {
@@ -654,8 +592,7 @@
 
   function init() {
     captureHashToken();
-    bindSubscribe();
-    bindLogin();
+    bindAccessForm();
     bindMember();
     refreshSession();
   }

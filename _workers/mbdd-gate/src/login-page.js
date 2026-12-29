@@ -5,26 +5,26 @@ export function renderLoginPage(opts) {
   const token = opts.token || "";
   const error = opts.error || "";
   const canContinue = Boolean(token);
-  const toolSignIn = site.replace(/\/$/, "") + "/tool/#sign-in";
+  const toolAccess = site.replace(/\/$/, "") + "/tool/#subscribe";
   const toolHome = site.replace(/\/$/, "") + "/tool/";
 
   const bodyContent = canContinue
-    ? `<h1>Finish signing in to MbDD</h1>
-    <p>Click the button below to open your MbDD Tool, MbDD Book Preview v1.3, and Starter Download Bundle v1.6. This quick step protects your single-use link from automated email checks.</p>
+    ? `<h1>Finish opening your MbDD resources</h1>
+    <p>Click the button below to confirm your email, activate your newsletter subscription if needed, and open your MbDD Tool, MbDD Book Preview v1.3, and Starter Download Bundle v1.6. This quick step protects your single-use link from automated email checks.</p>
     <form method="post" action="/api/login/confirm">
       <input type="hidden" name="token" value="${escapeAttr(token)}" />
       <input type="hidden" name="format" value="redirect" />
       <button type="submit">Continue to your MbDD resources</button>
     </form>
     <p><a class="back" href="${escapeAttr(toolHome)}">Back to the MbDD Tool page</a></p>`
-    : `<h1>Sign-in link needs renewing</h1>
+    : `<h1>Access link needs renewing</h1>
     ${
       error
         ? '<p class="err" role="alert">' + escapeHtml(error) + "</p>"
-        : "<p>This sign-in link is missing or no longer valid.</p>"
+        : "<p>This access link is missing or no longer valid.</p>"
     }
-    <p>Request a fresh single-use sign-in link on the MbDD Tool page. Links stay valid for 15 minutes and work once.</p>
-    <p><a class="cta" href="${escapeAttr(toolSignIn)}">Request a new sign-in link</a></p>
+    <p>Request a fresh single-use access link on the MbDD Tool page. Links stay valid for 15 minutes and work once.</p>
+    <p><a class="cta" href="${escapeAttr(toolAccess)}">Request a new access link</a></p>
     <p><a class="back" href="${escapeAttr(toolHome)}">Back to the MbDD Tool page</a></p>`;
 
   return `<!DOCTYPE html>
@@ -33,7 +33,7 @@ export function renderLoginPage(opts) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>${canContinue ? "Confirm your sign-in | MbDD" : "Sign-in link needs renewing | MbDD"}</title>
+  <title>${canContinue ? "Confirm your MbDD access | MbDD" : "Access link needs renewing | MbDD"}</title>
   <link rel="stylesheet" href="https://mbddbook.com/fonts/fonts.css" />
   <style>
     :root {

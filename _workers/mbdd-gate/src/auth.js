@@ -5,27 +5,51 @@ import {
   nowSeconds,
   randomToken
 } from "./crypto.js";
+import {
+  getMembershipGrant,
+  isMembershipGrantFresh,
+  revokeMembershipGrant,
+  upsertMembershipGrant
+} from "./grants.js";
 import { verifyConfirmedFormMember } from "./kit.js";
 
-export async function createLoginToken(db, env, email) {
+/**
+ * Create a single-use magic-link token.
+ * purpose: "signin" (already confirmed member) or "activate" (verify + subscribe).
+ */
+export async function createLoginToken(db, env, email, options) {
+  const opts = options || {};
   const raw = randomToken(32);
   const tokenHash = await hashToken(raw, env.TOKEN_PEPPER);
   const emailNorm = normaliseEmail(email);
   const emailHash = await hashEmail(emailNorm, env.TOKEN_PEPPER);
   const ttl = Number(env.LOGIN_TTL_SECONDS || 900);
   const now = nowSeconds();
+  const firstName = String(opts.firstName || "").trim() || null;
+  const purpose = opts.purpose === "activate" ? "activate" : "signin";
+  const referrer = String(opts.referrer || "").trim() || null;
   await db
     .prepare(
-      "INSERT INTO login_tokens (token_hash, email, email_hash, expires_at, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO login_tokens (token_hash, email, email_hash, expires_at, consumed_at, created_at, first_name, purpose, referrer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
-    .bind(tokenHash, emailNorm, emailHash, now + ttl, null, now)
+    .bind(
+      tokenHash,
+      emailNorm,
+      emailHash,
+      now + ttl,
+      null,
+      now,
+      firstName,
+      purpose,
+      referrer
+    )
     .run();
-  return { rawToken: raw, expiresAt: now + ttl };
+  return { rawToken: raw, expiresAt: now + ttl, purpose: purpose };
 }
 
 /**
  * Atomically consume a login token (single-use).
- * Returns { ok, email } or { ok:false, reason }.
+ * Returns { ok, email, firstName, purpose } or { ok:false, reason }.
  */
 export async function consumeLoginToken(db, env, rawToken) {
   if (!rawToken) return { ok: false, reason: "missing_token" };
@@ -33,7 +57,7 @@ export async function consumeLoginToken(db, env, rawToken) {
   const now = nowSeconds();
   const row = await db
     .prepare(
-      "SELECT email, expires_at, consumed_at FROM login_tokens WHERE token_hash = ?"
+      "SELECT email, expires_at, consumed_at, first_name, purpose, referrer FROM login_tokens WHERE token_hash = ?"
     )
     .bind(tokenHash)
     .first();
@@ -57,23 +81,45 @@ export async function consumeLoginToken(db, env, rawToken) {
     return { ok: false, reason: "reused_token" };
   }
 
-  return { ok: true, email: row.email };
+  return {
+    ok: true,
+    email: row.email,
+    firstName: row.first_name || "",
+    purpose: row.purpose === "activate" ? "activate" : "signin",
+    referrer: row.referrer || null
+  };
 }
 
-export async function createSession(db, env, email) {
+export async function createSession(db, env, email, options) {
+  const opts = options || {};
   const raw = randomToken(32);
   const sessionHash = await hashToken(raw, env.TOKEN_PEPPER);
   const emailNorm = normaliseEmail(email);
   const emailHash = await hashEmail(emailNorm, env.TOKEN_PEPPER);
   const ttl = Number(env.SESSION_TTL_SECONDS || 43200);
   const now = nowSeconds();
+  const kitSubscriberId =
+    opts.kitSubscriberId != null ? Number(opts.kitSubscriberId) : null;
   await db
     .prepare(
-      "INSERT INTO sessions (session_hash, email, email_hash, expires_at, created_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO sessions (session_hash, email, email_hash, expires_at, created_at, revoked_at, kit_subscriber_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
     )
-    .bind(sessionHash, emailNorm, emailHash, now + ttl, now, null)
+    .bind(
+      sessionHash,
+      emailNorm,
+      emailHash,
+      now + ttl,
+      now,
+      null,
+      kitSubscriberId
+    )
     .run();
-  return { sessionToken: raw, expiresAt: now + ttl, email: emailNorm };
+  return {
+    sessionToken: raw,
+    expiresAt: now + ttl,
+    email: emailNorm,
+    kitSubscriberId: kitSubscriberId
+  };
 }
 
 export async function revokeSessionsForEmail(db, env, email) {
@@ -91,6 +137,7 @@ export async function revokeSessionsForEmail(db, env, email) {
     )
     .bind(now, emailHash)
     .run();
+  await revokeMembershipGrant(db, env, email);
 }
 
 export async function revokeSession(db, env, rawSession) {
@@ -106,7 +153,19 @@ export async function revokeSession(db, env, rawSession) {
 }
 
 /**
+ * Record a local form grant after a successful Kit write, then open a session.
+ * Avoids eventually consistent list reads for newly confirmed readers.
+ */
+export async function grantAccessAndCreateSession(db, env, email, kitSubscriberId) {
+  await upsertMembershipGrant(db, env, email, kitSubscriberId);
+  return createSession(db, env, email, { kitSubscriberId: kitSubscriberId });
+}
+
+/**
  * Validate bearer session and re-check Kit membership on every protected call.
+ * Uses strongly consistent GET /subscribers/:id when the session stores an id.
+ * Form membership trusts a fresh D1 grant only during GRANT_GRACE_SECONDS after
+ * activation (covers Kit list lag); after that, form membership is re-checked.
  * Fail closed if Kit is unavailable or subscriber is no longer eligible.
  */
 export async function requireAuthenticatedSession(db, env, request, kitVerify) {
@@ -129,7 +188,7 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
   const now = nowSeconds();
   const row = await db
     .prepare(
-      "SELECT email, expires_at, revoked_at FROM sessions WHERE session_hash = ?"
+      "SELECT email, expires_at, revoked_at, kit_subscriber_id FROM sessions WHERE session_hash = ?"
     )
     .bind(sessionHash)
     .first();
@@ -140,7 +199,17 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
     return { ok: false, status: 401, reason: "expired_session" };
   }
 
-  const membership = await verify(env, row.email);
+  const grant = await getMembershipGrant(db, env, row.email);
+  const grantFresh = isMembershipGrantFresh(grant, env);
+  const kitSubscriberId =
+    row.kit_subscriber_id != null
+      ? Number(row.kit_subscriber_id)
+      : grant && grant.kitSubscriberId;
+
+  const membership = await verify(env, row.email, {
+    kitSubscriberId: kitSubscriberId || null,
+    hasFormGrant: grantFresh
+  });
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, row.email);
     if (
@@ -153,5 +222,21 @@ export async function requireAuthenticatedSession(db, env, request, kitVerify) {
     return { ok: false, status: 403, reason: "not_eligible" };
   }
 
-  return { ok: true, email: row.email, sessionToken: rawSession };
+  // Backfill grant/session id for older sessions that still pass list checks.
+  // Refreshing granted_at here would wrongly extend the grace window forever,
+  // so only create a grant when none exists.
+  if (membership.subscriberId && !grant) {
+    try {
+      await upsertMembershipGrant(db, env, row.email, membership.subscriberId);
+    } catch (err) {
+      /* non-fatal: access already verified */
+    }
+  }
+
+  return {
+    ok: true,
+    email: row.email,
+    sessionToken: rawSession,
+    kitSubscriberId: membership.subscriberId || kitSubscriberId || null
+  };
 }

@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/gate.test.js",
-    "check": "node --check src/index.js && node --check src/kit.js && node --check src/zoho.js && node --check src/auth.js"
+    "check": "node --check src/index.js && node --check src/kit.js && node --check src/zoho.js && node --check src/auth.js && node --check src/grants.js"
   }
 }

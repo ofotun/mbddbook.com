@@ -1,6 +1,6 @@
 /**
  * MbDD gate Worker
- * Kit Free DOI + Zoho Mail EU magic links + D1 sessions/files.
+ * Kit Free newsletter + Zoho Mail EU magic links + D1 sessions/files.
  * Mode & Innovation Tax Tool panel/app and gated binaries load from private D1.
  * Legacy 72-hour unauthenticated download routes are removed.
  */
@@ -17,25 +17,28 @@ import {
 import {
   consumeLoginToken,
   createLoginToken,
-  createSession,
+  grantAccessAndCreateSession,
   requireAuthenticatedSession,
   revokeSession,
   revokeSessionsForEmail
 } from "./auth.js";
 import { corsPreflight, html, json, withCors } from "./cors.js";
 import { isValidEmail, normaliseEmail, nowSeconds } from "./crypto.js";
+import { getMembershipGrant, isMembershipGrantFresh } from "./grants.js";
 import {
-  subscribeWithDoubleOptIn,
+  activateConfirmedSubscriber,
+  classifySubscriber,
   verifyConfirmedFormMember
 } from "./kit.js";
 import { renderLoginPage } from "./login-page.js";
 import { checkRateLimit, clientIp } from "./rate-limit.js";
 import { sendSignInEmail } from "./zoho.js";
 
-const GENERIC_SUBSCRIBE =
-  "Check your inbox. If that address can be subscribed, you will receive a confirmation email shortly. Click the link inside to confirm your subscription, then return here to sign in.";
-const GENERIC_LOGIN =
-  "Check your inbox. If your subscription is confirmed, we have emailed you a single-use sign-in link from hello@bisonel.com. The link expires after 15 minutes.";
+/** Same on-screen response for every valid submission (new or returning). */
+const GENERIC_ACCESS =
+  "Check your inbox. If that address can receive email from us, we have sent a single-use access link from hello@bisonel.com. The link expires after 15 minutes. Clicking it confirms your email, activates your newsletter subscription if needed, and signs you in.";
+const GENERIC_SUBSCRIBE = GENERIC_ACCESS;
+const GENERIC_LOGIN = GENERIC_ACCESS;
 
 export default {
   async fetch(request, env, ctx) {
@@ -72,11 +75,13 @@ async function route(request, env, ctx, url) {
     });
   }
 
-  if (method === "POST" && path === "/api/subscribe") {
-    return handleSubscribe(request, env);
-  }
-  if (method === "POST" && path === "/api/login/request") {
-    return handleLoginRequest(request, env, url);
+  if (
+    method === "POST" &&
+    (path === "/api/access/request" ||
+      path === "/api/subscribe" ||
+      path === "/api/login/request")
+  ) {
+    return handleAccessRequest(request, env, url);
   }
   if (method === "GET" && path === "/login") {
     return handleLoginGet(url);
@@ -140,33 +145,43 @@ function requireDb(env) {
   return env.DB;
 }
 
-async function handleSubscribe(request, env) {
+/**
+ * One-step access: email + first name + consent (required on every path that
+ * can send an access link, including legacy /api/login/request and /api/subscribe).
+ * Existing confirmed members get a sign-in link only.
+ * Everyone else gets an activate link that verifies email, subscribes, and signs in.
+ * Always returns the same generic success copy so visitors cannot probe membership.
+ */
+async function handleAccessRequest(request, env, url) {
   if (!isConfigured(env)) {
     return json(
       {
-        error: "Subscriber access is temporarily unavailable. Please try again shortly.",
-        message: GENERIC_SUBSCRIBE
+        error:
+          "Subscriber access is temporarily unavailable. Please try again shortly.",
+        message: GENERIC_ACCESS
       },
       503
     );
   }
   const db = requireDb(env);
   const ip = clientIp(request);
-  const limited = await checkRateLimit(
+
+  // IP rate limit before body validation (abuse protection).
+  const ipLimit = await checkRateLimit(
     db,
-    "sub:ip:" + ip,
+    "access:ip:" + ip,
     Number(env.RATE_LIMIT_SUBSCRIBE_PER_IP || 20),
     Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
   );
-  if (!limited.ok) {
-    return json({ message: GENERIC_SUBSCRIBE }, 200);
+  if (!ipLimit.ok) {
+    return json({ message: GENERIC_ACCESS }, 200);
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return json({ message: GENERIC_SUBSCRIBE }, 200);
+    return json({ message: GENERIC_ACCESS }, 200);
   }
 
   const email = normaliseEmail(body.email);
@@ -178,109 +193,93 @@ async function handleSubscribe(request, env) {
     return json(
       {
         error:
-          "Please enter a valid work email, your first name, and tick the consent box to subscribe."
+          "Please refresh this page and use the combined access form: enter your email address, your first name, and tick the consent box to continue."
       },
       400
     );
   }
 
-  try {
-    await subscribeWithDoubleOptIn(env, email, firstName, referrer);
-  } catch (err) {
-    console.error("subscribe failed", err && err.code ? err.code : "error");
-    // Still generic externally when Kit fails after validation.
-    return json({ message: GENERIC_SUBSCRIBE }, 200);
-  }
-
-  return json({ status: "pending_confirmation", message: GENERIC_SUBSCRIBE }, 200);
+  return processAccessRequest(env, url, db, email, firstName, referrer);
 }
 
-async function handleLoginRequest(request, env, url) {
-  if (!isConfigured(env)) {
-    return json({ message: GENERIC_LOGIN }, 503);
-  }
-  const db = requireDb(env);
-  const ip = clientIp(request);
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ message: GENERIC_LOGIN }, 200);
-  }
-  const email = normaliseEmail(body.email);
-  if (!isValidEmail(email)) {
-    return json({ message: GENERIC_LOGIN }, 200);
-  }
-
-  const ipLimit = await checkRateLimit(
-    db,
-    "login:ip:" + ip,
-    Number(env.RATE_LIMIT_LOGIN_PER_IP || 20),
-    Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
-  );
+/** Shared classify + email send after IP limit and field validation. */
+async function processAccessRequest(env, url, db, email, firstName, referrer) {
   const emailLimit = await checkRateLimit(
     db,
-    "login:email:" + email,
+    "access:email:" + email,
     Number(env.RATE_LIMIT_LOGIN_PER_EMAIL || 5),
     Number(env.RATE_LIMIT_WINDOW_SECONDS || 3600)
   );
-  if (!ipLimit.ok || !emailLimit.ok) {
-    return json({ message: GENERIC_LOGIN }, 200);
+  if (!emailLimit.ok) {
+    return json({ message: GENERIC_ACCESS }, 200);
   }
 
-  let membership;
+  let classified;
   try {
-    membership = await verifyConfirmedFormMember(env, email);
+    classified = await classifySubscriber(env, email);
   } catch (err) {
-    console.error("kit verify failed", err && err.code ? err.code : "error");
+    console.error("kit classify failed", err && err.code ? err.code : "error");
     return json(
       {
         error:
-          "We are temporarily unable to verify your subscription. Please try again in a few minutes."
+          "We are temporarily unable to process access requests. Please try again in a few minutes."
       },
       503
     );
   }
 
-  if (!membership.ok) {
+  if (classified.kind === "error") {
     if (
-      membership.reason === "kit_unconfigured" ||
-      membership.reason === "kit_unavailable" ||
-      membership.reason === "kit_error"
+      classified.reason === "kit_unconfigured" ||
+      classified.reason === "kit_unavailable" ||
+      classified.reason === "kit_error"
     ) {
       return json(
         {
           error:
-            "We are temporarily unable to verify your subscription. Please try again in a few minutes."
+            "We are temporarily unable to process access requests. Please try again in a few minutes."
         },
         503
       );
     }
-    // Unsubscribed / unconfirmed / unknown: revoke anything local and stay generic.
-    if (membership.reason === "not_active" || membership.state === "cancelled") {
-      await revokeSessionsForEmail(db, env, email);
-    }
-    return json({ message: GENERIC_LOGIN }, 200);
+    return json({ message: GENERIC_ACCESS }, 200);
   }
 
+  // Bounced / complained cannot be reactivated via Kit. Stay generic and silent.
+  if (classified.kind === "blocked") {
+    await revokeSessionsForEmail(db, env, email);
+    return json({ message: GENERIC_ACCESS }, 200);
+  }
+
+  // Cancelled / inactive readers lose local sessions until they complete the link.
+  if (classified.kind === "needs_activation") {
+    await revokeSessionsForEmail(db, env, email);
+  }
+
+  const purpose =
+    classified.kind === "active_member" ? "signin" : "activate";
+
   try {
-    const token = await createLoginToken(db, env, email);
+    const token = await createLoginToken(db, env, email, {
+      firstName: firstName,
+      purpose: purpose,
+      referrer: referrer || "https://mbddbook.com/tool/"
+    });
     const loginUrl = new URL("/login", url.origin);
     loginUrl.searchParams.set("token", token.rawToken);
     await sendSignInEmail(env, email, loginUrl.toString());
   } catch (err) {
-    console.error("login email failed", err && err.code ? err.code : "error");
+    console.error("access email failed", err && err.code ? err.code : "error");
     return json(
       {
         error:
-          "We could not send your sign-in email right now. Please try again in a moment."
+          "We could not send your access email right now. Please try again in a moment."
       },
       503
     );
   }
 
-  return json({ message: GENERIC_LOGIN }, 200);
+  return json({ status: "link_sent", message: GENERIC_ACCESS }, 200);
 }
 
 function handleLoginGet(url) {
@@ -319,10 +318,10 @@ async function handleLoginConfirm(request, env) {
   if (!consumed.ok) {
     const message =
       consumed.reason === "expired_token"
-        ? "This sign-in link has expired (links stay valid for 15 minutes). Request a fresh link on the MbDD Tool page."
+        ? "This access link has expired (links stay valid for 15 minutes). Request a fresh link on the MbDD Tool page."
         : consumed.reason === "reused_token"
-          ? "This sign-in link has already been used. Each link works once, so please request a fresh link on the MbDD Tool page."
-          : "This sign-in link is not valid. Please request a fresh link on the MbDD Tool page.";
+          ? "This access link has already been used. Each link works once, so please request a fresh link on the MbDD Tool page."
+          : "This access link is not valid. Please request a fresh link on the MbDD Tool page.";
     if (format === "redirect") {
       return html(
         renderLoginPage({
@@ -336,11 +335,25 @@ async function handleLoginConfirm(request, env) {
     return json({ error: message }, 400);
   }
 
-  const membership = await verifyConfirmedFormMember(env, consumed.email);
+  let membership;
+  if (consumed.purpose === "activate") {
+    membership = await activateConfirmedSubscriber(
+      env,
+      consumed.email,
+      consumed.firstName,
+      consumed.referrer || "https://mbddbook.com/tool/"
+    );
+  } else {
+    const existingGrant = await getMembershipGrant(db, env, consumed.email);
+    membership = await verifyConfirmedFormMember(env, consumed.email, {
+      kitSubscriberId: existingGrant && existingGrant.kitSubscriberId,
+      hasFormGrant: isMembershipGrantFresh(existingGrant, env)
+    });
+  }
+
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, consumed.email);
-    const message =
-      "We could not confirm an active newsletter subscription for this email address. Please confirm your subscription email (or re-subscribe on the MbDD Tool page) and try again.";
+    const message = confirmFailureMessage(membership.reason);
     if (format === "redirect") {
       return html(
         renderLoginPage({
@@ -354,7 +367,25 @@ async function handleLoginConfirm(request, env) {
     return json({ error: message }, 403);
   }
 
-  const session = await createSession(db, env, consumed.email);
+  let session;
+  try {
+    session = await grantAccessAndCreateSession(
+      db,
+      env,
+      consumed.email,
+      membership.subscriberId
+    );
+  } catch (err) {
+    console.error("session create failed", err && err.code ? err.code : "error");
+    return json(
+      {
+        error:
+          "We could not complete sign-in right now. Please request a fresh access link in a moment."
+      },
+      503
+    );
+  }
+
   const site = env.SITE_ORIGIN || "https://mbddbook.com";
   if (format === "redirect") {
     const dest =
@@ -372,6 +403,16 @@ async function handleLoginConfirm(request, env) {
     expires_at: session.expiresAt,
     email: session.email
   });
+}
+
+function confirmFailureMessage(reason) {
+  if (reason === "blocked_state") {
+    return "We could not activate this email address for the newsletter. Please email mbdd@bisonel.com and we will help.";
+  }
+  if (reason === "inactive_unrecoverable") {
+    return "This email address still needs a manual confirmation in our newsletter system. Please email mbdd@bisonel.com and we will help. Submitting the form again will not complete activation by itself.";
+  }
+  return "We could not confirm an active newsletter subscription for this email address. Please request a fresh access link on the MbDD Tool page, or email mbdd@bisonel.com if the problem continues.";
 }
 
 async function handleLogout(request, env) {
@@ -615,11 +656,11 @@ async function handleDownload(request, env, path) {
 
 // Exported for unit tests.
 export const __test = {
-  handleSubscribe,
-  handleLoginRequest,
+  handleAccessRequest,
   handleLoginConfirm,
   handleDownload,
   isConfigured,
+  GENERIC_ACCESS,
   GENERIC_LOGIN,
   GENERIC_SUBSCRIBE
 };
