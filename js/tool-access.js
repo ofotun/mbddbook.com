@@ -216,7 +216,7 @@
     var meta = assets && assets["sample-templates"];
     var btn = $("#ea-download-sample-templates");
     if (!btn) return;
-    var version = "1.6";
+    var version = "1.7";
     if (meta && meta.version) {
       version = String(meta.version).replace(/^v/i, "");
     } else if (meta && meta.label) {

@@ -10,7 +10,7 @@ export function renderLoginPage(opts) {
 
   const bodyContent = canContinue
     ? `<h1>Finish opening your MbDD resources</h1>
-    <p>Click the button below to confirm your email, activate your newsletter subscription if needed, and open your MbDD Tool, MbDD Book Preview v1.3, and Starter Download Bundle v1.6. This quick step protects your single-use link from automated email checks.</p>
+    <p>Click the button below to confirm your email, activate your newsletter subscription if needed, and open your MbDD Tool, MbDD Book Preview v1.4, and Starter Download Bundle v1.7. This quick step protects your single-use link from automated email checks.</p>
     <form method="post" action="/api/login/confirm">
       <input type="hidden" name="token" value="${escapeAttr(token)}" />
       <input type="hidden" name="format" value="redirect" />
