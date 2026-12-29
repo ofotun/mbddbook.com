@@ -4,7 +4,7 @@ Site for **MbDD: Modernisation by Default, Modernisation by Design** by Fikayo O
 
 Public contact: **mbdd@bisonel.com** (Zoho alias of hello@bisonel.com). Technical sign-in From address remains configurable separately. Company number `14557664`. ICO registration `ZC271129`.
 
-Status shown on the site: **First edition, ready from 1 February 2027**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and launch pricing on the home page.
+Status shown on the site: **First edition, published 1 January 2027**. Companion field guides: Coming 2027. First edition: 218 pages, 6" x 9" full-colour, with Kindle, paperback and hardcover ISBNs and pricing on the home page. Order now buttons live on the home page hero and in the `#order` formats section; store URLs are configured in `js/store-links.js` (empty until each retailer link is ready).
 
 ## Preview locally
 
@@ -50,6 +50,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `privacy/index.html` | Privacy Policy and company notice (`/privacy/`) |
 | `js/kit-config.js` | Live Worker endpoint (`PLACEHOLDER_MODE` false; `KIT_FORM_ID` set) |
 | `js/site-contact.js` | Public contact email (`EMAIL`) for mailto labels |
+| `js/store-links.js` | Retailer URLs for Order now buttons (`kindle`, `paperback`, `hardcover`) |
 | `js/tool-access.js` | Public one-step access / download client |
 | `js/analytics-config.js` | GA4 Measurement ID + consent storage settings (public identifiers, no secrets) |
 | `js/analytics-consent.js` | Consent banner logic, Consent Mode defaults, cookie cleanup on withdrawal |
@@ -59,7 +60,7 @@ Jekyll processes the site on GitHub Pages (no `.nojekyll`). `_config.yml` exclud
 | `404.html` | Custom not-found page |
 | `sitemap.xml` / `robots.txt` | Sitemap and crawler rules |
 | `css/styles.css` | Site styles |
-| `js/main.js` | Nav, reveal motion, applies `MBDD_SITE_CONTACT` |
+| `js/main.js` | Nav, reveal motion, applies `MBDD_SITE_CONTACT` and `MBDD_STORE_LINKS` |
 | `fonts/` | Self-hosted Instrument Serif + Outfit |
 | `favicon.*` / `apple-touch-icon.png` | Brand mark favicons |
 | `assets/covers/` | Book and companion cover WebP (480 / 800) |
@@ -93,6 +94,25 @@ To change only the **technical sender**:
 
 Visible mailto links use `data-mbdd-*` attributes filled from `js/site-contact.js` via `js/main.js`.
 
+## Order now / store links
+
+The home page shows an **Order now** button in the hero and one per format in the `#order` section (`https://mbddbook.com/#order`). ISBNs and prices stay in the HTML; only the retailer URLs live in config.
+
+1. Open `js/store-links.js`.
+2. Set the URL for each format that is live, for example:
+
+   ```js
+   window.MBDD_STORE_LINKS = Object.freeze({
+     kindle: "https://www.amazon.co.uk/dp/EXAMPLE",
+     paperback: "https://www.amazon.co.uk/dp/EXAMPLE",
+     hardcover: ""
+   });
+   ```
+
+3. Leave a format as `""` until its product page exists. That format's Order now control stays visible but **disabled** (no navigation, no `book_purchase_click`).
+4. When a URL is set, `js/main.js` turns that control into an active link with `data-mbdd-purchase` (and `target="_blank"`). The hero Order now becomes a link to `#order` once **any** format URL is set; it does not fire purchase analytics.
+5. Commit and push. No other files need editing for a new retailer link.
+
 ## Analytics
 
 Google Analytics 4 (Measurement ID `G-GZRBHMDDHV`, property 571732813) runs on
@@ -122,9 +142,10 @@ newsletter consent.
   `cross_site_click` (links to bisonel.com / otunfikayo.com),
   `outbound_click`, `contact_click`, `consulting_enquiry_click` (a `mailto:`
   link whose subject mentions "consulting"), or `book_resource_click` (links
-  to `/tool/` or `/master-template/` outside the Resources menu). A future
-  book purchase/pre-order link only needs a `data-mbdd-purchase` attribute to
-  send `book_purchase_click`; it is never recorded as a GA4 purchase.
+  to `/tool/` or `/master-template/` outside the Resources menu). Active
+  Order now store links (from `js/store-links.js`) carry
+  `data-mbdd-purchase` and send `book_purchase_click`; disabled Order now
+  buttons do not. It is never recorded as a GA4 purchase.
 - `js/tool-access.js` sends the subscriber-journey events. The combined
   access form cannot tell a new subscriber from a returning one without
   probing membership, so it maps onto the existing event names without

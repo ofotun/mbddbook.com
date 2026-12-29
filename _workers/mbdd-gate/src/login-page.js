@@ -134,7 +134,7 @@ export function renderLoginPage(opts) {
   <main>
     <a class="brand" href="${escapeAttr(site)}/">
       <span class="brand-mark">MbDD</span>
-      <span class="brand-tagline">Book · Ready from 1 February 2027</span>
+      <span class="brand-tagline">Book · Published 1 January 2027</span>
     </a>
     ${bodyContent}
   </main>
