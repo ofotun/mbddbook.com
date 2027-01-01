@@ -162,12 +162,14 @@
       <h1>We could not find that page</h1>
       <p>
         The link you followed may be out of date or the address may have been
-        typed incorrectly. You can start again from the book overview or jump
-        straight to the MbDD Tool.
+        typed incorrectly. You can start again from the book overview, open the
+        MbDD Tool, or go to Downloads.
       </p>
       <a class="cta" data-home href="/">Go to book overview</a>
       <p class="secondary-links">
         <a data-tool href="/tool/">Mode &amp; Innovation Tax Tool</a>
+        ·
+        <a data-downloads href="/downloads/">Downloads</a>
         ·
         <a data-master href="/master-template/">Master Template</a>
         ·
@@ -221,6 +223,9 @@
         });
         document.querySelectorAll("[data-tool]").forEach(function (el) {
           el.setAttribute("href", base + "tool/");
+        });
+        document.querySelectorAll("[data-downloads]").forEach(function (el) {
+          el.setAttribute("href", base + "downloads/");
         });
         document.querySelectorAll("[data-master]").forEach(function (el) {
           el.setAttribute("href", base + "master-template/");

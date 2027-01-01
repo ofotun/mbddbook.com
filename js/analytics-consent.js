@@ -8,7 +8,7 @@
  *   ad_storage / ad_user_data / ad_personalization are always denied: this
  *   site never uses Google Ads, remarketing, or personalisation signals.
  * - The consent choice is stored separately from newsletter subscription
- *   consent (see js/tool-access.js) in its own localStorage key, for a
+ *   consent (see js/downloads-access.js and js/tool-page.js) in its own localStorage key, for a
  *   limited period (see js/analytics-config.js), with a permanent footer
  *   control to change or withdraw it at any time.
  * - Withdrawing consent stops collection immediately and deletes the GA

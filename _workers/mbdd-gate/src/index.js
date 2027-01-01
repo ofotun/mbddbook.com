@@ -18,6 +18,7 @@ import {
   consumeLoginToken,
   createLoginToken,
   grantAccessAndCreateSession,
+  peekLoginToken,
   requireAuthenticatedSession,
   revokeSession,
   revokeSessionsForEmail
@@ -30,13 +31,13 @@ import {
   classifySubscriber,
   verifyConfirmedFormMember
 } from "./kit.js";
-import { renderLoginPage } from "./login-page.js";
+import { loginLinkErrorMessage, renderLoginPage } from "./login-page.js";
 import { checkRateLimit, clientIp } from "./rate-limit.js";
 import { sendSignInEmail } from "./zoho.js";
 
 /** Same on-screen response for every valid submission (new or returning). */
 const GENERIC_ACCESS =
-  "Check your inbox. If that address can receive email from us, we have sent a single-use access link from hello@bisonel.com. The link expires after 15 minutes. Clicking it confirms your email, activates your newsletter subscription if needed, and signs you in.";
+  "Check your inbox. If that address can receive email from us, we have sent a single-use access link from mbdd@bisonel.com. The link expires after 15 minutes. Clicking it confirms your email, activates your newsletter subscription if needed, and signs you in.";
 const GENERIC_SUBSCRIBE = GENERIC_ACCESS;
 const GENERIC_LOGIN = GENERIC_ACCESS;
 
@@ -84,7 +85,7 @@ async function route(request, env, ctx, url) {
     return handleAccessRequest(request, env, url);
   }
   if (method === "GET" && path === "/login") {
-    return handleLoginGet(url);
+    return handleLoginGet(url, env);
   }
   if (method === "POST" && path === "/api/login/confirm") {
     return handleLoginConfirm(request, env);
@@ -114,7 +115,7 @@ async function route(request, env, ctx, url) {
     return json(
       {
         error:
-          "This download link is no longer active. Please sign in on the MbDD Tool page to access your subscriber downloads."
+          "This download link is no longer active. Please sign in on the Downloads page to access your subscriber downloads."
       },
       410
     );
@@ -282,9 +283,43 @@ async function processAccessRequest(env, url, db, email, firstName, referrer) {
   return json({ status: "link_sent", message: GENERIC_ACCESS }, 200);
 }
 
-function handleLoginGet(url) {
+function loginDestinationKind(referrer) {
+  const ref = String(referrer || "");
+  return ref.includes("/downloads") ? "downloads" : "tool";
+}
+
+function buildPostLoginRedirect(site, sessionToken, purpose, referrer) {
+  const base = site.replace(/\/$/, "");
+  const kind = loginDestinationKind(referrer);
+  const path = kind === "downloads" ? "/downloads/" : "/tool/";
+  const status = purpose === "activate" ? "new" : "returning";
+  return (
+    base +
+    path +
+    "#access_token=" +
+    encodeURIComponent(sessionToken) +
+    "&mbdd_status=" +
+    status
+  );
+}
+
+async function handleLoginGet(url, env) {
   const token = url.searchParams.get("token") || "";
-  return html(renderLoginPage({ token: token, siteOrigin: "https://mbddbook.com" }));
+  const siteOrigin = env.SITE_ORIGIN || "https://mbddbook.com";
+  let destinationKind = "tool";
+  if (token && env.DB && env.TOKEN_PEPPER) {
+    const peek = await peekLoginToken(env.DB, env, token);
+    if (peek.referrer != null) {
+      destinationKind = loginDestinationKind(peek.referrer);
+    }
+  }
+  return html(
+    renderLoginPage({
+      token: token,
+      siteOrigin: siteOrigin,
+      destinationKind: destinationKind
+    })
+  );
 }
 
 async function handleLoginConfirm(request, env) {
@@ -314,20 +349,19 @@ async function handleLoginConfirm(request, env) {
     format = String(form.get("format") || "redirect");
   }
 
+  const peekBeforeConsume = await peekLoginToken(db, env, token);
+  const failureDestination = loginDestinationKind(peekBeforeConsume.referrer);
+
   const consumed = await consumeLoginToken(db, env, token);
   if (!consumed.ok) {
-    const message =
-      consumed.reason === "expired_token"
-        ? "This access link has expired (links stay valid for 15 minutes). Request a fresh link on the MbDD Tool page."
-        : consumed.reason === "reused_token"
-          ? "This access link has already been used. Each link works once, so please request a fresh link on the MbDD Tool page."
-          : "This access link is not valid. Please request a fresh link on the MbDD Tool page.";
+    const message = loginLinkErrorMessage(consumed.reason, failureDestination);
     if (format === "redirect") {
       return html(
         renderLoginPage({
           token: "",
           error: message,
-          siteOrigin: env.SITE_ORIGIN || "https://mbddbook.com"
+          siteOrigin: env.SITE_ORIGIN || "https://mbddbook.com",
+          destinationKind: failureDestination
         }),
         400
       );
@@ -353,13 +387,17 @@ async function handleLoginConfirm(request, env) {
 
   if (!membership.ok) {
     await revokeSessionsForEmail(db, env, consumed.email);
-    const message = confirmFailureMessage(membership.reason);
+    const message = confirmFailureMessage(
+      membership.reason,
+      loginDestinationKind(consumed.referrer)
+    );
     if (format === "redirect") {
       return html(
         renderLoginPage({
           token: "",
           error: message,
-          siteOrigin: env.SITE_ORIGIN || "https://mbddbook.com"
+          siteOrigin: env.SITE_ORIGIN || "https://mbddbook.com",
+          destinationKind: loginDestinationKind(consumed.referrer)
         }),
         403
       );
@@ -388,10 +426,12 @@ async function handleLoginConfirm(request, env) {
 
   const site = env.SITE_ORIGIN || "https://mbddbook.com";
   if (format === "redirect") {
-    const dest =
-      site.replace(/\/$/, "") +
-      "/tool/#access_token=" +
-      encodeURIComponent(session.sessionToken);
+    const dest = buildPostLoginRedirect(
+      site,
+      session.sessionToken,
+      consumed.purpose,
+      consumed.referrer
+    );
     return html(
       `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta http-equiv="refresh" content="0;url=${dest}" /><title>Signing you in | MbDD</title><style>body{font-family:"Outfit","Avenir Next","Segoe UI",sans-serif;background:#eef1f4;color:#16181c;margin:0;padding:2rem;display:flex;align-items:center;justify-content:center;min-height:100vh}main{max-width:28rem;text-align:center}p{line-height:1.55;color:#3a3f47}</style></head><body><main><p>You are signed in. Taking you to your MbDD resources now...</p></main><script>location.replace(${JSON.stringify(dest)});</script></body></html>`
     );
@@ -405,14 +445,20 @@ async function handleLoginConfirm(request, env) {
   });
 }
 
-function confirmFailureMessage(reason) {
+function confirmFailureMessage(reason, destinationKind) {
+  const kind = destinationKind === "downloads" ? "downloads" : "tool";
+  const pageLabel = kind === "downloads" ? "Downloads page" : "tool page";
   if (reason === "blocked_state") {
     return "We could not activate this email address for the newsletter. Please email mbdd@bisonel.com and we will help.";
   }
   if (reason === "inactive_unrecoverable") {
     return "This email address still needs a manual confirmation in our newsletter system. Please email mbdd@bisonel.com and we will help. Submitting the form again will not complete activation by itself.";
   }
-  return "We could not confirm an active newsletter subscription for this email address. Please request a fresh access link on the MbDD Tool page, or email mbdd@bisonel.com if the problem continues.";
+  return (
+    "We could not confirm an active newsletter subscription for this email address. Please request a fresh access link on the MbDD " +
+    pageLabel +
+    ", or email mbdd@bisonel.com if the problem continues."
+  );
 }
 
 async function handleLogout(request, env) {

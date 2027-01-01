@@ -55,6 +55,9 @@ function runFirst(sql, args, tables) {
     ) ||
     sql.startsWith(
       "SELECT email, expires_at, consumed_at, first_name, purpose, referrer FROM login_tokens"
+    ) ||
+    sql.startsWith(
+      "SELECT expires_at, consumed_at, referrer FROM login_tokens"
     )
   ) {
     return (

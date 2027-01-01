@@ -288,12 +288,22 @@
     var isSameSite = !host || hostsMatch(host, currentHost());
     if (isSameSite) {
       var path = sanitizeDestination(href);
-      if (path.indexOf("/tool/") === 0 || path.indexOf("/master-template/") === 0) {
+      if (
+        path.indexOf("/tool/") === 0 ||
+        path.indexOf("/downloads/") === 0 ||
+        path.indexOf("/master-template/") === 0
+      ) {
+        var resourceType = "tool";
+        if (path.indexOf("/master-template/") === 0) {
+          resourceType = "master_template";
+        } else if (path.indexOf("/downloads/") === 0) {
+          resourceType = "downloads";
+        }
         return {
           name: "book_resource_click",
           params: {
             destination_path: path,
-            resource_type: path.indexOf("/master-template/") === 0 ? "master_template" : "tool",
+            resource_type: resourceType,
             placement: placementFor(a)
           }
         };

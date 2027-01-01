@@ -1034,7 +1034,7 @@ h3 {
   }
 }
 
-/* Mode and Innovation Tax Tool (class names keep wizard-* for compatibility) */
+/* Mode and Innovation Tax Tool */
 
 .visually-hidden {
   position: absolute;
@@ -1060,15 +1060,15 @@ h3 {
   border: 0;
 }
 
-.diagnostic-app {
+.tool-app {
   max-width: 42rem;
 }
 
-.wizard-progress-block {
+.tool-progress-block {
   margin-bottom: 1.75rem;
 }
 
-.wizard-progress-meta {
+.tool-progress-meta {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -1078,14 +1078,14 @@ h3 {
   color: var(--muted);
 }
 
-.wizard-progress-track {
+.tool-progress-track {
   height: 0.28rem;
   background: var(--line);
   border-radius: 999px;
   overflow: hidden;
 }
 
-.wizard-progress-fill {
+.tool-progress-fill {
   display: block;
   height: 100%;
   width: 12.5%;
@@ -1094,23 +1094,23 @@ h3 {
   transition: width 0.35s var(--ease);
 }
 
-.wizard-panel,
-.wizard-results {
+.tool-panel,
+.tool-results {
   outline: none;
 }
 
-.wizard-help,
+.tool-help,
 .result-copy {
   color: var(--ink-soft);
   margin: 0 0 1.35rem;
   max-width: 40rem;
 }
 
-.wizard-field {
+.tool-field {
   margin-bottom: 1.35rem;
 }
 
-.wizard-field-label {
+.tool-field-label {
   display: block;
   font-size: 1rem;
   font-weight: 500;
@@ -1118,8 +1118,8 @@ h3 {
   margin: 0 0 0.7rem;
 }
 
-.wizard-select,
-.wizard-input {
+.tool-select,
+.tool-input {
   width: 100%;
   padding: 0.8rem 1rem;
   font-family: var(--font-body);
@@ -1132,7 +1132,7 @@ h3 {
   -webkit-appearance: none;
 }
 
-.wizard-select {
+.tool-select {
   background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
     linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
   background-position: calc(100% - 1.15rem) 55%, calc(100% - 0.85rem) 55%;
@@ -1141,19 +1141,19 @@ h3 {
   padding-right: 2.4rem;
 }
 
-.wizard-select:focus,
-.wizard-input:focus {
+.tool-select:focus,
+.tool-input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-color: var(--accent);
 }
 
-.wizard-choices {
+.tool-choices {
   display: grid;
   gap: 0.65rem;
 }
 
-.wizard-choice {
+.tool-choice {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
@@ -1165,39 +1165,39 @@ h3 {
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
 }
 
-.wizard-choice:hover {
+.tool-choice:hover {
   border-color: var(--ink-soft);
 }
 
-.wizard-choice:has(input:checked) {
+.tool-choice:has(input:checked) {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 
-.wizard-choice input {
+.tool-choice input {
   margin-top: 0.2rem;
   accent-color: var(--accent);
 }
 
-.wizard-choice span {
+.tool-choice span {
   color: var(--ink);
   line-height: 1.4;
 }
 
-.wizard-error {
+.tool-error {
   margin: 0.25rem 0 0;
   color: #8a2f2f;
   font-size: 0.92rem;
 }
 
-.wizard-nav {
+.tool-nav {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 0.5rem;
 }
 
-.wizard-results h2 {
+.tool-results h2 {
   margin-bottom: 0.65rem;
 }
 
@@ -1528,7 +1528,7 @@ h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wizard-progress-fill {
+  .tool-progress-fill {
     transition: none;
   }
 }

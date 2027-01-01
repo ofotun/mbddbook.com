@@ -48,6 +48,32 @@ export async function createLoginToken(db, env, email, options) {
 }
 
 /**
+ * Look up a login token without consuming it (for GET /login destination UX).
+ * Returns { ok, referrer } when valid, or { ok: false, reason, referrer? }.
+ */
+export async function peekLoginToken(db, env, rawToken) {
+  if (!rawToken) return { ok: false, reason: "missing_token" };
+  const tokenHash = await hashToken(rawToken, env.TOKEN_PEPPER);
+  const now = nowSeconds();
+  const row = await db
+    .prepare(
+      "SELECT expires_at, consumed_at, referrer FROM login_tokens WHERE token_hash = ?"
+    )
+    .bind(tokenHash)
+    .first();
+
+  if (!row) return { ok: false, reason: "invalid_token" };
+  const referrer = row.referrer || null;
+  if (row.consumed_at) {
+    return { ok: false, reason: "reused_token", referrer: referrer };
+  }
+  if (Number(row.expires_at) < now) {
+    return { ok: false, reason: "expired_token", referrer: referrer };
+  }
+  return { ok: true, referrer: referrer };
+}
+
+/**
  * Atomically consume a login token (single-use).
  * Returns { ok, email, firstName, purpose } or { ok:false, reason }.
  */
