@@ -614,7 +614,7 @@ async function handleDownload(request, env, path) {
     return json(
       {
         error:
-          "Please sign in again to continue. Request a fresh sign-in link on the MbDD Tool page."
+          "Please sign in again to continue. Request a fresh sign-in link on the Downloads page."
       },
       auth.status
     );
@@ -626,7 +626,7 @@ async function handleDownload(request, env, path) {
     return json(
       {
         error:
-          "That download is not available. Please try again from the MbDD Tool page."
+          "That download is not available. Please try again from the Downloads page."
       },
       404
     );

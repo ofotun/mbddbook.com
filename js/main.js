@@ -80,9 +80,18 @@
   document.querySelectorAll(".nav-item--has-submenu").forEach(function (item) {
     var btn = item.querySelector(".nav-submenu-toggle");
     if (!btn) return;
+    var closeTimer = null;
+
+    function cancelCloseTimer() {
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+    }
 
     btn.addEventListener("click", function (event) {
       event.preventDefault();
+      cancelCloseTimer();
       /* Desktop mouse click while hover already opened the menu: keep it open.
          Keyboard activation uses detail === 0 and can still toggle closed. */
       if (desktopHoverMenus() && isSubmenuOpen(item) && event.detail > 0) {
@@ -97,6 +106,7 @@
 
     item.addEventListener("mouseenter", function () {
       if (!desktopHoverMenus()) return;
+      cancelCloseTimer();
       document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
         if (other !== item) setSubmenuOpen(other, false);
       });
@@ -105,7 +115,12 @@
 
     item.addEventListener("mouseleave", function () {
       if (!desktopHoverMenus()) return;
-      setSubmenuOpen(item, false);
+      cancelCloseTimer();
+      /* Short delay covers the visual gap between the trigger and menu. */
+      closeTimer = setTimeout(function () {
+        closeTimer = null;
+        setSubmenuOpen(item, false);
+      }, 180);
     });
 
     item.addEventListener("focusout", function () {
@@ -121,11 +136,13 @@
         if (!isSubmenuOpen(item)) return;
         event.preventDefault();
         event.stopPropagation();
+        cancelCloseTimer();
         setSubmenuOpen(item, false);
         btn.focus();
       }
       if (event.key === "ArrowDown") {
         event.preventDefault();
+        cancelCloseTimer();
         document.querySelectorAll(".nav-item--has-submenu").forEach(function (other) {
           if (other !== item) setSubmenuOpen(other, false);
         });
@@ -140,6 +157,7 @@
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
+          cancelCloseTimer();
           setSubmenuOpen(item, false);
           btn.focus();
         }
