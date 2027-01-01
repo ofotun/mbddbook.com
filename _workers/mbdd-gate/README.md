@@ -7,7 +7,7 @@ Cloudflare Worker for MbDD subscriber access on the **free** Cloudflare plan:
 - Sessions, rate limits, download records, and private file chunks in **Cloudflare D1**
 - Live `workers.dev` URL: `workers_dev = true` and `preview_urls = false` in `wrangler.toml` (public URL `https://mbdd-gate.bisonel.workers.dev`; no custom DNS)
 
-Public GitHub Pages shows a single access form at `/tool/` (email, first name, consent). The Mode and Innovation Tax Tool (MbDD Tool), Book Preview, and sample templates are served from this Worker after the reader clicks the access link and a session is created.
+Public GitHub Pages shows the one-step access form on `/downloads/` (email, first name, consent). The Mode and Innovation Tax Tool runs as a static page at `/tool/`; Book Preview and sample templates stream from this Worker after the reader confirms the access link and a session is created. Legacy `/api/tool/panel` and `/api/tool/app.js` remain for compatibility while the public tool lives in the site tree.
 
 This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish it. Do not add `.nojekyll` back, or the Worker tree becomes public again.
 
@@ -28,7 +28,7 @@ This Worker lives under `_workers/` so Jekyll on GitHub Pages does not publish i
 | `POST` | `/api/subscribe` | none | Alias of `/api/access/request` (legacy). |
 | `POST` | `/api/login/request` | none | Alias of `/api/access/request` (legacy path). Still requires email, first name, and consent. |
 | `GET` | `/login?token=` | none | Confirmation page only. Does **not** consume the token. |
-| `POST` | `/api/login/confirm` | none | Consumes token; activates Kit subscription if needed; creates session; redirects to `/tool/#access_token=...`. |
+| `POST` | `/api/login/confirm` | none | Consumes token; activates Kit subscription if needed; creates session; redirects to `/downloads/#access_token=...&mbdd_status=...` or `/tool/#access_token=...&mbdd_status=...` based on the token referrer. |
 | `POST` | `/api/logout` | bearer | Revokes session. |
 | `GET` | `/api/session` | bearer | Re-checks Kit; returns Book Preview version meta. Fail closed. |
 | `GET` | `/api/tool/panel` | bearer | Private tool HTML from D1. |
@@ -141,10 +141,10 @@ Kit reply / public contact: **mbdd@bisonel.com**. Display name **MbDD**. Kit sen
 
 ## Zoho Mail EU
 
-- `FROM_EMAIL`: technical sender (currently `hello@bisonel.com`; easy to change)
+- `FROM_EMAIL`: Zoho sender alias (`mbdd@bisonel.com`)
 - `REPLY_TO_EMAIL`: public contact (`mbdd@bisonel.com`); also used in the sign-in email footer
 - Subject/body keep the **MbDD** display name
-- Sign-in redirect target: `https://mbddbook.com/tool/`
+- After confirm, redirect goes to `/downloads/` or `/tool/` depending on where the access request started (`referrer` on the login token)
 
 ## CORS
 
@@ -159,13 +159,13 @@ Exposed response headers (for download filename/version UI): `Content-Dispositio
 
 ### 1. Kit (Free)
 
-1. Weekly MbDD Newsletter form `10384909`: **Send confirmation email OFF**. Do not embed this form publicly without DOI. Reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (currently `hello@bisonel.com` if the alias cannot send yet).
+1. Weekly MbDD Newsletter form `10384909`: **Send confirmation email OFF**. Do not embed this form publicly without DOI. Reply `mbdd@bisonel.com` (display name MbDD). Set Kit from to an address Zoho/Kit can send from (`mbdd@bisonel.com` when the alias is authorised).
 2. Kit v4 API key; Form ID already stored as Worker secret; public `js/kit-config.js` matches.
 3. Apply D1 migrations `003` to `005` before deploying the one-step Worker (`005` clears plaintext emails from grants).
 
 ### 2. Zoho Mail EU
 
-Confirm `hello@bisonel.com` can send with display name MbDD, and that `mbdd@bisonel.com` receives replies as an alias.
+Confirm `mbdd@bisonel.com` can send with display name MbDD and receives replies on the same alias.
 
 ### 3. Cloudflare Worker + D1
 
@@ -264,7 +264,7 @@ has been implemented or deployed; this is a design note for a future change:
   (maintained outside this public repository) needs to dispatch a
   `mbdd:tool-complete` custom DOM event on `#ea-tool-host` with
   `{ detail: { completion_seconds } }` once it actually displays a completed
-  result. `js/tool-access.js` already listens for this event and is inert
+  result. `js/tool-page.js` listens for this event from the public tool and is
   until that script is updated.
 
 ## Security notes

@@ -2,7 +2,7 @@
  * Public MbDD contact address for mbddbook.com.
  *
  * Public enquiries use mbdd@bisonel.com (Zoho alias of hello@bisonel.com).
- * Worker sign-in delivery uses FROM_EMAIL separately (currently hello@bisonel.com)
+ * Worker sign-in delivery uses FROM_EMAIL (mbdd@bisonel.com)
  * so the technical sender stays easy to change (for example to a bisonel.net
  * mailbox later). REPLY_TO_EMAIL should match this public contact.
  *

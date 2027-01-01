@@ -72,20 +72,18 @@ export async function sendSignInEmail(env, toEmail, signInUrl, fetchImpl) {
   }
 
   const accessToken = await getZohoAccessToken(env, fetchFn);
-  // FROM_EMAIL is the technical sender (easy to change). REPLY_TO_EMAIL is the
+  // FROM_EMAIL is the Zoho sender (mbdd@bisonel.com alias). REPLY_TO_EMAIL is the
   // public MbDD contact shown in the footer and used for replies.
-  // Keep the newsletter and sign-in display name as MbDD (subject + body).
-  const from = env.FROM_EMAIL || "hello@bisonel.com";
+  const from = env.FROM_EMAIL || "mbdd@bisonel.com";
   const replyTo = env.REPLY_TO_EMAIL || "mbdd@bisonel.com";
   const contact = replyTo;
 
   const content = [
     "<p>Hi,</p>",
-    "<p>Your single-use link for the <strong>MbDD Mode &amp; Innovation Tax Tool</strong>, <strong>MbDD Book Preview v1.4</strong>, and <strong>Starter Download Bundle v1.7</strong> is ready.</p>",
-    "<p>Clicking this link confirms your email address, activates your weekly MbDD Newsletter subscription if needed, and signs you in.</p>",
+    "<p>Your single-use link for MbDD is ready. It confirms your email, activates your weekly MbDD Newsletter subscription if needed, and signs you in.</p>",
     '<p><a href="' +
       escapeHtml(signInUrl) +
-      '"><strong>Confirm email and open your MbDD resources</strong></a></p>',
+      '"><strong>Confirm email and continue</strong></a></p>',
     "<p><strong>Good to know:</strong></p>",
     "<ul>",
     "<li>This link works once and expires after 15 minutes.</li>",

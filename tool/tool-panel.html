@@ -1,0 +1,43 @@
+<div id="tool-app" class="tool-app">
+  <div class="tool-progress-block">
+    <div class="tool-progress-meta"><span id="tool-progress-label">Question 1 of 8</span></div>
+    <div class="tool-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="8" aria-valuenow="1" aria-labelledby="tool-progress-label">
+      <span id="tool-progress" class="tool-progress-fill"></span>
+    </div>
+  </div>
+  <div id="tool-step" class="tool-panel" aria-live="polite" tabindex="-1"></div>
+  <div id="tool-nav" class="tool-nav">
+    <button type="button" class="btn btn-ghost" id="tool-back" disabled>Back</button>
+    <button type="button" class="btn btn-primary" id="tool-next">Continue</button>
+  </div>
+  <div id="tool-results" class="tool-results" hidden tabindex="-1">
+    <p class="eyebrow">Your MbDD Snapshot</p>
+    <h2>Your Mode &amp; Innovation Tax results</h2>
+    <p class="tool-help">Based on your answers, here is your recommended modernisation Mode, your Innovation Tax severity band, and the top two MbDD templates to use next.</p>
+    <article class="result-block">
+      <p class="result-label">Recommended Mode</p>
+      <h3 id="result-mode"></h3>
+      <p id="result-mode-rationale" class="result-copy"></p>
+    </article>
+    <article class="result-block">
+      <p class="result-label">Innovation Tax Severity</p>
+      <p id="result-tax-band" class="result-band"></p>
+      <div id="result-tax-summary" class="result-copy"></div>
+    </article>
+    <article class="result-block">
+      <p class="result-label">Your Top 2 Recommended MbDD Templates</p>
+      <ul id="result-artefacts" class="artefact-list"></ul>
+    </article>
+    <div class="cta-row result-actions">
+      <button type="button" class="btn btn-primary" id="result-copy">Copy summary</button>
+      <button type="button" class="btn btn-ghost" id="result-print">Print / Save results</button>
+      <button type="button" class="btn btn-ghost" id="tool-rerun">Run the tool again for another system</button>
+    </div>
+    <p class="result-action-status" id="result-action-status" role="status" aria-live="polite" hidden></p>
+    <div class="result-copy-fallback" id="result-copy-fallback" hidden>
+      <label class="tool-field-label" for="result-copy-text">Your results summary (select the text and copy it)</label>
+      <textarea id="result-copy-text" class="result-copy-text" rows="14" readonly></textarea>
+    </div>
+  </div>
+  <button type="button" class="btn btn-ghost visually-hidden-focusable" id="tool-reset">Reset the tool</button>
+</div>

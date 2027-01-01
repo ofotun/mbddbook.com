@@ -38,7 +38,7 @@ async function gaCookies(context) {
 }
 
 /** On narrow (mobile) layouts the nav list, including the Resources toggle
- * and the "Get the Preview & Tool" CTA, is hidden until the hamburger menu
+ * and the "Get the downloads" CTA, is hidden until the hamburger menu
  * is opened. */
 async function openMobileNavIfNeeded(page) {
   const toggle = page.locator(".nav-toggle");
@@ -112,7 +112,7 @@ test.describe("Analytics consent and event tracking", () => {
     page
   }) => {
     await blockGoogle(page);
-    await page.goto("/tool/");
+    await page.goto("/downloads/");
     await page.click("#mbdd-consent-reject");
     await expect(page.locator("#mbdd-consent-banner")).toBeHidden();
 
@@ -207,7 +207,7 @@ test.describe("Analytics consent and event tracking", () => {
     expect(events[0].destination_path).not.toContain("#");
   });
 
-  test("book_resource_click fires for links to /tool/ outside the Resources menu", async ({ page }) => {
+  test("book_resource_click fires for links to /downloads/ outside the Resources menu", async ({ page }) => {
     await blockGoogle(page);
     await page.goto("/");
     await page.click("#mbdd-consent-accept");
@@ -216,11 +216,11 @@ test.describe("Analytics consent and event tracking", () => {
 
     const events = await clickAndReadEvents(
       page,
-      'a.nav-cta[href="tool/#subscribe"]',
+      'a.nav-cta[href="downloads/#subscribe"]',
       "book_resource_click"
     );
     expect(events.length).toBeGreaterThan(0);
-    expect(events[0].resource_type).toBe("tool");
+    expect(events[0].resource_type).toBe("downloads");
   });
 
   test("resources_menu_select fires for links inside the Resources menu, not book_resource_click", async ({

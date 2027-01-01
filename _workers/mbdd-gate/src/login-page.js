@@ -1,31 +1,39 @@
 /** Login confirmation page. GET never consumes the token; POST does. */
 
 export function renderLoginPage(opts) {
-  const site = opts.siteOrigin || "https://mbddbook.com";
-  const token = opts.token || "";
-  const error = opts.error || "";
+  const options = opts || {};
+  const site = options.siteOrigin || "https://mbddbook.com";
+  const token = options.token || "";
+  const error = options.error || "";
+  const destinationKind =
+    options.destinationKind === "downloads" ? "downloads" : "tool";
   const canContinue = Boolean(token);
-  const toolAccess = site.replace(/\/$/, "") + "/tool/#subscribe";
-  const toolHome = site.replace(/\/$/, "") + "/tool/";
+  const siteBase = site.replace(/\/$/, "");
+  const newLinkHref =
+    destinationKind === "downloads"
+      ? siteBase + "/downloads/#subscribe"
+      : siteBase + "/tool/";
+
+  const continueH1 =
+    destinationKind === "downloads"
+      ? "Finish opening your downloads"
+      : "Finish opening your results";
 
   const bodyContent = canContinue
-    ? `<h1>Finish opening your MbDD resources</h1>
-    <p>Click the button below to confirm your email, activate your newsletter subscription if needed, and open your MbDD Tool, MbDD Book Preview v1.4, and Starter Download Bundle v1.7. This quick step protects your single-use link from automated email checks.</p>
+    ? `<h1>${continueH1}</h1>
+    <p>Click the button below to confirm your email and continue. This quick step protects your single-use link from automated email checks.</p>
     <form method="post" action="/api/login/confirm">
       <input type="hidden" name="token" value="${escapeAttr(token)}" />
       <input type="hidden" name="format" value="redirect" />
-      <button type="submit">Continue to your MbDD resources</button>
-    </form>
-    <p><a class="back" href="${escapeAttr(toolHome)}">Back to the MbDD Tool page</a></p>`
+      <button type="submit">Continue</button>
+    </form>`
     : `<h1>Access link needs renewing</h1>
     ${
       error
         ? '<p class="err" role="alert">' + escapeHtml(error) + "</p>"
         : "<p>This access link is missing or no longer valid.</p>"
     }
-    <p>Request a fresh single-use access link on the MbDD Tool page. Links stay valid for 15 minutes and work once.</p>
-    <p><a class="cta" href="${escapeAttr(toolAccess)}">Request a new access link</a></p>
-    <p><a class="back" href="${escapeAttr(toolHome)}">Back to the MbDD Tool page</a></p>`;
+    <p><a class="cta" href="${escapeAttr(newLinkHref)}">Email me a new link</a></p>`;
 
   return `<!DOCTYPE html>
 <html lang="en-GB">
@@ -140,6 +148,24 @@ export function renderLoginPage(opts) {
   </main>
 </body>
 </html>`;
+}
+
+/** Exported for tests and index.js link error copy. */
+export function loginLinkErrorMessage(reason, destinationKind) {
+  const kind = destinationKind === "downloads" ? "downloads" : "tool";
+  const suffix =
+    kind === "downloads" ? "to open your downloads." : "to see your results.";
+  if (reason === "expired_token") {
+    return (
+      "This link has expired. Links last 15 minutes. Ask for a new link " + suffix
+    );
+  }
+  if (reason === "reused_token") {
+    return (
+      "This link has already been used. Ask for a new link " + suffix
+    );
+  }
+  return "This link is not valid. Ask for a new link " + suffix;
 }
 
 function escapeHtml(str) {
