@@ -318,6 +318,16 @@ html {
       transform 0.2s var(--ease);
   }
 
+  /* Invisible hover bridge so the pointer can cross the gap into the menu. */
+  .nav-submenu::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -0.65rem;
+    height: 0.65rem;
+  }
+
   /* Visibility is JS-driven only so aria-expanded always matches what is shown. */
   .nav-item--has-submenu.is-open > .nav-submenu {
     opacity: 1;
@@ -1388,6 +1398,17 @@ h3 {
 .resource-block > p {
   color: var(--ink-soft);
   margin: 0 0 1.15rem;
+}
+
+.download-sign-out {
+  margin-top: 1.75rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--line);
+  max-width: 42rem;
+}
+
+.download-sign-out .btn {
+  font-size: 0.92rem;
 }
 
 .gate-anchor {

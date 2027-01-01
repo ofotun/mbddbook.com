@@ -2021,6 +2021,26 @@ test("reader-facing Worker errors avoid terse technical phrases", function () {
   assert.equal(src.includes('"Unknown asset."'), false);
   assert.match(src, /Please sign in again to continue/);
   assert.match(src, /That download is not available/);
+  assert.match(
+    src,
+    /Please sign in again to continue\. Request a fresh sign-in link on the Downloads page\./
+  );
+  assert.match(
+    src,
+    /That download is not available\. Please try again from the Downloads page\./
+  );
+  assert.equal(
+    /Request a fresh sign-in link on the MbDD Tool page/.test(
+      src.slice(src.indexOf("async function handleDownload"))
+    ),
+    false
+  );
+  assert.equal(
+    /Please try again from the MbDD Tool page/.test(
+      src.slice(src.indexOf("async function handleDownload"))
+    ),
+    false
+  );
 });
 
 test("public site redirects /diagnostic/ to /tool/", function () {
@@ -2066,6 +2086,40 @@ test("kit-config points at live Worker with PLACEHOLDER_MODE false", function ()
   assert.match(config, /KIT_FORM_ID:\s*"10384909"/);
   assert.match(config, /PLACEHOLDER_MODE:\s*false/);
   assert.match(config, /mbddbook\.com\/tool\//);
+});
+
+test("downloads page keeps Sign out clear of the download buttons", function () {
+  const downloadsPage = readFileSync(
+    fileURLToPath(new URL("../../../downloads/index.html", import.meta.url)),
+    "utf8"
+  );
+  assert.match(downloadsPage, /class="download-sign-out"/);
+  assert.match(
+    downloadsPage,
+    /class="download-sign-out"[\s\S]*?id="ea-logout"/
+  );
+  assert.match(downloadsPage, /id="ea-download-sample-templates"/);
+  const zipCta = downloadsPage.match(
+    /id="ea-download-sample-templates"[\s\S]*?<\/div>/
+  );
+  assert.ok(zipCta, "expected ZIP button cta-row");
+  assert.equal(zipCta[0].includes('id="ea-logout"'), false);
+  assert.match(downloadsPage, /Download Starter Download Bundle v1\.7 \(ZIP\)/);
+});
+
+test("desktop Resources submenu includes a hover bridge across the gap", function () {
+  const styles = readFileSync(
+    fileURLToPath(new URL("../../../css/styles.css", import.meta.url)),
+    "utf8"
+  );
+  assert.match(styles, /\.nav-submenu::before/);
+  assert.match(styles, /top:\s*-0\.65rem/);
+  const mainJs = readFileSync(
+    fileURLToPath(new URL("../../../js/main.js", import.meta.url)),
+    "utf8"
+  );
+  assert.match(mainJs, /closeTimer/);
+  assert.match(mainJs, /180/);
 });
 
 test("site header groups tool and templates under Resources", function () {
